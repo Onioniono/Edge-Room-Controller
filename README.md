@@ -1,1 +1,3 @@
-Developing a standalone ESP32-S3-based smart-room controller in C and FreeRTOS, combining environmental sensing, lighting control, offline voice commands and timers, a manual smart-mirror interface, and selective cloud AI question answering.
+# Edge-Room-Controller
+
+An ongoing embedded systems project developing a standalone ESP32-S3 smart-room controller with environmental sensing, RGB lighting, offline voice commands, a configurable timer, manual controls and a mirror-integrated display, with optional explicitly invoked cloud AI question answering. Firmware is developed in C using ESP-IDF and FreeRTOS.

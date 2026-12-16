@@ -1,91 +1,43 @@
-# Existing firmware components
+# Firmware components and contracts
 
-Navigation for existing ESP32 firmware components. Public headers define available interfaces, source files contain their implementations, and CMakeLists.txt files establish component registration and build dependencies.
+Read live headers, implementations, and CMake declarations before editing. Responsibilities below express design boundaries; current contracts/status are observations, not proof of functionality. [System architecture](../../../docs/architecture.md) defines cross-component policy; [hardware map](../../../docs/hardware/pin-map.md) defines physical relationships.
 
-See [current contracts](../../../docs/interfaces/current-contracts.md) and [component responsibilities](../../../docs/architecture/component-responsibilities.md) for additional context.
+## Component registry
 
-## Audio Service
+| Component           | Source                                                                                                                                                                    | Responsibility                                                 | Declared project dependencies                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| hardware_config     | [header](hardware_config/include/hardware_config.h), [CMake](hardware_config/CMakeLists.txt)                                                                              | Central implemented GPIO assignments                           | —                                                                             |
+| i2c_bus             | [header](i2c_bus/include/i2c_bus.h), [C](i2c_bus/i2c_bus.c), [CMake](i2c_bus/CMakeLists.txt)                                                                              | I2C lifecycle and shared handle                                | hardware_config                                                               |
+| bme280              | [header](bme280/include/bme280.h), [C](bme280/bme280.c), [CMake](bme280/CMakeLists.txt)                                                                                   | Registers, calibration and compensation                        | i2c_bus                                                                       |
+| environment_service | [header](environment_service/include/environment_service.h), [C](environment_service/environment_service.c), [CMake](environment_service/CMakeLists.txt)                  | Sensor acquisition, not rendering                              | bme280                                                                        |
+| ws2812              | [header](ws2812/include/ws2812.h), [C](ws2812/ws2812.c), [CMake](ws2812/CMakeLists.txt)                                                                                   | RMT transport and pixel output, not lighting policy            | hardware_config                                                               |
+| lighting_service    | [header](lighting_service/include/lighting_service.h), [C](lighting_service/lighting_service.c), [CMake](lighting_service/CMakeLists.txt)                                 | Base lighting state, brightness and overrides                  | ws2812                                                                        |
+| i2s_bus             | [header](i2s_bus/include/i2s_bus.h), [C](i2s_bus/i2s_bus.c), [CMake](i2s_bus/CMakeLists.txt)                                                                              | I2S RX lifecycle and byte reads                                | hardware_config                                                               |
+| audio_service       | [header](audio_service/include/audio_service.h), [C](audio_service/audio_service.c), [CMake](audio_service/CMakeLists.txt)                                                | Audio acquisition, buffers, conversion and speech coordination | i2s_bus                                                                       |
+| system_manager      | [header](system_manager/include/system_manager.h), [C](system_manager/system_manager.c), [config](system_manager/system_config.h), [CMake](system_manager/CMakeLists.txt) | Startup, events and shared policy                              | i2c_bus, bme280, environment_service, ws2812, lighting_service, input_service |
 
-Microphone acquisition and audio processing. Currently partially implemented.
+Declared dependencies above exclude framework drivers. The archived manager/input declarations are reciprocal; review actual dependencies during approved integration. `command_router/` was empty, not implemented. ESP-SR, timer, rotary UI, LCD and networking/cloud are unimplemented in this snapshot; no names/paths for future modules are approved here.
 
-- [audio_service.h](audio_service/include/audio_service.h)
-- [audio_service.c](audio_service/audio_service.c)
-- [CMakeLists.txt](audio_service/CMakeLists.txt)
+## Existing contracts and implementation limits
 
-## BME280
+| Interface           | Current declaration/behavior and limits                                                                                                                                                                                                                                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| i2c_bus             | `i2c_bus_init()`, `i2c_bus_get_handle()`; shared initialized handle; private scan helper not called by active init.                                                                                                                                                                                                                                                                   |
+| bme280              | `bme280_init()`, `bme280_read(bme280_data_t *data)`; `temperature_f`, `pressure_hpa`, `humidity_percent`; 0x76, 100 kHz; manager conditional test uses wrong field `temperature_c`.                                                                                                                                                                                                   |
+| environment_service | `environment_service_start()`; periodic logs, no latest-value getter; retain periodic architecture with approved conditional acquisition.                                                                                                                                                                                                                                             |
+| ws2812              | `ws2812_init()`, `ws2812_set_pixel(index, red, green, blue)`, `ws2812_set_all(red, green, blue)`, `ws2812_clear()`, `ws2812_show()`; RGB uint8_t, zero-based uint16_t index, 60 pixels GRB, separate transmit.                                                                                                                                                                        |
+| lighting_service    | Start, mode/color/brightness, override begin/end, off, temporary override. RGB uint8_t; percent brightness (default 50%), duration ms. Queue send timeout 100 ms; enqueue success is not completion. Modes off/idle/listening/processing/muted/error/acknowledgement/custom. Temporary override blocks queue consumption during delay then restores base mode; timer reminder absent. |
+| i2s_bus             | Init/deinit and `i2s_bus_read(void *buffer, size_t requested_bytes, size_t *bytes_read, uint32_t timeout_ms)`; caller storage, returned byte count, timeout in ms. Philips RX 16 kHz, stereo 32-bit slots; selected INMP441 channel/alignment unvalidated; partial-init cleanup needs review.                                                                                         |
+| audio_service       | Init allocates 2048 bytes (256 stereo frames, 16 ms at 16 kHz) using MALLOC_CAP_8BIT and initializes I2S. Start/stop/mute stubs return ESP_OK; no continuous acquisition/conversion.                                                                                                                                                                                                  |
+| system_manager      | Init/start/one-shot test, `system_manager_send_event(system_event_type_t type, bool state)`; event payload private. Handles mic/cloud bool changes and 500 ms lighting acknowledgement; error events unhandled, privacy not enforced. Conditional I2S init lacks corresponding include/dependency; audio also initializes I2S. Establish one lifecycle owner.                         |
 
-Environmental sensor driver responsible for initialization, measurement acquisition and compensation.
+## Existing RTOS definitions
 
-- [bme280.h](bme280/include/bme280.h)
-- [bme280.c](bme280/bme280.c)
-- [CMakeLists.txt](bme280/CMakeLists.txt)
+| Task                | Stack bytes | Priority | Trigger                           |
+| ------------------- | ----------: | -------: | --------------------------------- |
+| environment_task    |        4096 |        5 | Delay 30,000 ms after acquisition |
+| lighting_task       |        4096 |        5 | Queue, 8 entries                  |
+| system_manager_task |        3072 |        3 | Queue, 8 entries                  |
+| Audio               |           — |        — | No task created                   |
 
-## Command Router
-
-Existing empty local directory intended for command routing. Not implemented.
-
-## Environment Service
-
-Periodic acquisition and handling of environmental measurements.
-
-- [environment_service.h](environment_service/include/environment_service.h)
-- [environment_service.c](environment_service/environment_service.c)
-- [CMakeLists.txt](environment_service/CMakeLists.txt)
-
-## Hardware Configuration
-
-Centralized hardware and GPIO assignments.
-
-- [hardware_config.h](hardware_config/include/hardware_config.h)
-- [CMakeLists.txt](hardware_config/CMakeLists.txt)
-
-## I2C Bus
-
-I2C bus initialization, management and access.
-
-- [i2c_bus.h](i2c_bus/include/i2c_bus.h)
-- [i2c_bus.c](i2c_bus/i2c_bus.c)
-- [CMakeLists.txt](i2c_bus/CMakeLists.txt)
-
-## I2S Bus
-
-I2S receive-channel initialization, deinitialization and audio acquisition.
-
-- [i2s_bus.h](i2s_bus/include/i2s_bus.h)
-- [i2s_bus.c](i2s_bus/i2s_bus.c)
-- [CMakeLists.txt](i2s_bus/CMakeLists.txt)
-
-## Input Service
-
-Legacy physical switch polling and input-event reporting. The directory has since been deleted. Obsolete source will subsequently remain accessible through Git history.
-
-## Lighting Service
-
-Queue-driven lighting control, operating states, brightness and temporary overrides.
-
-- [lighting_service.h](lighting_service/include/lighting_service.h)
-- [lighting_service.c](lighting_service/lighting_service.c)
-- [CMakeLists.txt](lighting_service/CMakeLists.txt)
-
-## System Manager
-
-System initialization, service coordination, event handling and system-wide state management.
-
-- [system_manager.h](system_manager/include/system_manager.h)
-- [system_manager.c](system_manager/system_manager.c)
-- [system_config.h](system_manager/system_config.h)
-- [CMakeLists.txt](system_manager/CMakeLists.txt)
-
-## WS2812
-
-RMT-based LED strip driver responsible for pixel data and physical lighting output.
-
-- [ws2812.h](ws2812/include/ws2812.h)
-- [ws2812.c](ws2812/ws2812.c)
-- [CMakeLists.txt](ws2812/CMakeLists.txt)
-
-## Development boundaries
-
-Existing source files and public headers establish the current implementation. Consult approved requirements and interface contracts before modifying component behavior or dependencies.
-
-New components, files and directories require owner approval. Do not create speculative infrastructure for inactive features.
+All archived feature/test macros in [system_config.h](system_manager/system_config.h) are zero; task definitions do not imply simultaneous execution. Historical physical results: [validation record](../../../docs/validation-record.md). Source snapshot issues are not independent assignments. Legacy input source is recoverable from Git history at `6a24929`; no archive directory needed.

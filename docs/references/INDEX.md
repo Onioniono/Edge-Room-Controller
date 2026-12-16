@@ -1,22 +1,19 @@
-# Research references | Protected root index
+# Technical references
 
-Purpose: supplementary task-relevant knowledge that agents can retrieve from Markdown in later tasks. It is not model training, approved architecture, a requirements registry or a second copy of source code. This root index may be changed only with explicit owner approval.
+Search existing Markdown in this directory before researching. Create/update only reusable task-relevant references; no categories or placeholder files until explicitly approved. Discover notes by filename/content search; this protected index need not list every note.
 
-## Categories
+## Permitted content
 
-- [Architecture](architecture/INDEX.md): concurrency, state ownership, service patterns and relevant design research.
-- [Display](display/INDEX.md): LCD interfaces, rendering, text presentation and resource constraints.
-- [ESP-IDF](esp-idf/INDEX.md): framework, FreeRTOS, drivers, peripherals and memory.
-- [ESP-SR](esp-sr/INDEX.md): AFE, WakeNet, MultiNet and speech formats/command recognition.
-- [Hardware](hardware/INDEX.md): electrical/mechanical component specifications and integration.
-- [Networking](networking/INDEX.md): Wi-Fi, HTTPS, speech/question APIs and communication constraints.
+Reference files shall contain only:
 
-## Agent permissions and organization
+- Manufacturer specifications.
+- Documented API signatures and parameter definitions.
+- Documented hardware and software behavior, limitations and constraints.
+- Supported configuration options and mandatory requirements.
+- Applicable hardware/software versions.
+- Original source links, relevant sections and date checked.
+- Links to related reference files.
 
-Read existing relevant references first. Create/update only useful reusable Markdown files in existing category directories, and maintain their existing subdirectory INDEX.md files. No new directories, non-Markdown files, bulk scraping, automatic downloads, external asset acquisition or changes to this root index. Read-only task permissions take precedence. Prefer updating a relevant file to avoid duplication. Use concise kebab-case names and relative standard Markdown links; cross-link related references rather than duplicate content. Do not create speculative research for stretch goals. Do not create a file merely to record a trivial lookup.
+Every substantive claim requires an inspected applicable primary source. Distinguish requirements from defaults and optional capabilities. Internal references are retrieval aids, not independent evidence. Exclude examples, sample code/configurations, interpretations, recommendations, reasoning, justifications, and unverified information. Report relevant uncertainty rather than recording it as fact.
 
-Research via permitted built-in tools only, not shell network commands, browser automation or external local files. Summarize facts in your own words, use short necessary excerpts only, include direct source links, version/model applicability and date checked; distinguish facts, assumptions and uncertainties. Never copy entire documentation pages or embed secrets, private material or personal audio. If online information/Markdown summary is insufficient, a rare suggestion for manual owner download is allowed; never perform it yourself. If the owner later supplies a file, link to it only within approved project scope.
-
-Suggested note structure: title; purpose and scope; source links/date/version; relevant findings; project implications (not approval); limitations; related references. Source quality and applicability matter more than quantity. On handoff, identify newly created reference paths in one short statement; modifications to existing references need not be reported individually. Do not update protected indexes or requirements because of research.
-
-See [root governance](../../AGENTS.md) and [hardware documentation](../hardware/INDEX.md) for authoritative project information.
+Keep notes concise, use kebab-case filenames and relative links, update existing relevant notes rather than duplicate them. No bulk copying, automatic downloads, speculative research, or new directories. Research only via permitted built-in tools; see [AGENTS.md](../../AGENTS.md). Read-only assignments override reference write permission. Report newly created reference paths; individual updates need not be separately reported. Reference content never changes approved project design.

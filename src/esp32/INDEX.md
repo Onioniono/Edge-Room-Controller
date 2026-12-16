@@ -1,11 +1,7 @@
 # ESP32 firmware
 
-ESP-IDF C/FreeRTOS project. Existing source and configuration reflect the snapshot, not completion of the baseline. See [development status](../../docs/development/current-status.md).
+ESP-IDF C/FreeRTOS project. [Components](components/INDEX.md), [application entry](main/INDEX.md) and [project CMake](CMakeLists.txt) describe source organization. [Architecture](../../docs/architecture.md) governs approved relationships.
 
-## Navigation
+Configuration: ESP-IDF v5.5.1 referenced by editor settings, target `esp32s3`, 2 MB configured flash, PSRAM disabled, 100 Hz FreeRTOS tick. Hardware is documented N8R8 (8 MB flash/8 MB PSRAM). Verify live configuration and actual board before memory/model integration. Archive editor settings contain an obsolete pre-rename path; owner controls editor/toolchain setup.
 
-- [Components](components/INDEX.md) — Current modular firmware.
-- [Main entry point](main/INDEX.md) — Application startup.
-- [Project CMake](CMakeLists.txt) — ESP-IDF project configuration.
-
-`sdkconfig`, `build/` and IDE settings are local/generated according to ignore rules. Do not index generated files or assume the current configuration is final. Existing `.devcontainer/` is not an instruction to use Docker.
+Use existing installed tools only under [agent rules](../../AGENTS.md). `sdkconfig`, build outputs, managed dependencies and local IDE settings are governed by ignore rules; do not index generated artifacts. No Docker requirement implied by an existing devcontainer. No toolchain or configuration change authorized by this document.

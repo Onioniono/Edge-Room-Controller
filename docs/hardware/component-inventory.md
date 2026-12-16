@@ -25,4 +25,4 @@ Existing hardware descriptions are taken from the earlier project documentation 
 | Backplate and mounts | Likely 3D printed, open back, secure components and ventilate as needed. |
 | Perfboard and wiring | Final dimensions, connectors, insulation and power distribution determined after layout. No custom PCB. |
 
-Do not assume a candidate has been purchased or allocate pins before selection. The local owner checklist is `reports/outstanding-decisions.md`. See [pin map](pin-map.md), [electrical design](power-signal-architecture.md) and [mechanical design](mechanical-design.md).
+Do not assume a candidate has been purchased or allocate pins before selection. See [outstanding decisions](../outstanding-decisions.md), [pin map](pin-map.md) and [physical/electrical design](INDEX.md).

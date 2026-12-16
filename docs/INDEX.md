@@ -1,15 +1,14 @@
-# Technical documentation
+# Project design and evidence
 
-This is the technical knowledge base. [Root agent rules](../AGENTS.md) apply. Requirements and approved architecture govern intended behavior; code and evidence establish actual progress. Research does not override either.
+| Document | Responsibility |
+|---|---|
+| [Baseline](baseline.md) | Required end-product behavior and scope |
+| [Architecture](architecture.md) | Approved system organization, ownership, data flow and scheduling constraints |
+| [Firmware components](../src/esp32/components/INDEX.md) | Source paths, component boundaries, current interfaces and implementation limitations |
+| [Hardware](hardware/INDEX.md) | Physical/electrical design, inventory and pin map |
+| [Outstanding decisions](outstanding-decisions.md) | Unresolved design choices; owner-controlled, not assignments |
+| [Validation record](validation-record.md) | Attributable verification evidence and limitations |
+| [References](references/INDEX.md) | Reusable primary-source technical facts; supplementary, not design authority |
+| [Proposed features](proposed-features.md) | Inactive possibilities excluded from baseline |
 
-## Navigation
-
-- [Requirements](requirements/INDEX.md) — Active baseline and constraints.
-- [Architecture](architecture/INDEX.md) — System structure and component ownership.
-- [Hardware](hardware/INDEX.md) — Inventory, pins and electrical/mechanical integration.
-- [Interfaces](interfaces/INDEX.md) — Current contracts and future contract approval process.
-- [Decisions](decisions/INDEX.md) — Owner decisions and unresolved design choices.
-- [Development](development/INDEX.md) — Snapshot, roadmap and workflow.
-- [Testing](testing/INDEX.md) — Verification plan and evidence.
-- [References](references/INDEX.md) — Task-relevant supplementary knowledge.
-- [Stretch Goals](stretch-goals/INDEX.md) — Inactive possibilities; not implementation scope.
+[Agent restrictions](../AGENTS.md) govern access and changes. Consult only the documents and actual source relevant to the assigned task.
