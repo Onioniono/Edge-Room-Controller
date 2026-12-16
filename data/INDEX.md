@@ -1,0 +1,3 @@
+# Project data
+
+Existing local folders: `audio_samples/` for development recordings, `measurements/` for collected hardware data, `models/` for model payloads if explicitly acquired by the owner. These are storage categories, not permission to create/download assets, record microphone audio or collect data. Keep generated recordings, measurements, model payloads and sensitive information out of Git according to approved ignore rules. Never upload private recordings or credentials. The empty old models README is obsolete; leave inactive subdirectories empty unless needed in an approved task. Git does not preserve empty directories on clone. See [agent governance](../AGENTS.md).

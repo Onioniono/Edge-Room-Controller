@@ -19,7 +19,7 @@ sdkconfig.old
 *.a
 
 # ---------------------
-# Python / Raspberry Pi
+# Python / Local Tools
 # ---------------------
 
 # Python Cache
@@ -43,6 +43,9 @@ env/
 # Local VS Code Settings
 .vscode/
 
+# Local Obsidian Vault Settings
+.obsidian/
+
 # Other IDE Files
 .idea/
 
@@ -57,6 +60,9 @@ desktop.ini
 # -----------------------
 # Project-Generated Data
 # -----------------------
+
+# Local Human-Facing Development Reports
+/reports/
 
 # Logs
 *.log
@@ -79,9 +85,10 @@ data/measurements/*.json
 # AI Models
 # ------------
 
-# Do NOT Commit Large Downloaded Model Files
-data/models/*
-!data/models/README.md
+# Ignore model payloads, but allow Markdown documentation.
+/data/models/**
+!/data/models/**/
+!/data/models/**/*.md
 
 # Common Model Formats
 *.gguf
@@ -98,3 +105,11 @@ secrets/
 credentials/
 *.pem
 *.key
+
+# --------------------------
+# Repository Documentation
+# --------------------------
+
+# Markdown, including INDEX.md and AGENTS.md, is tracked normally.
+# Local-only reports and other ignored directories remain excluded.
+# Keep shared dotfiles (e.g. .gitignore) eligible for version control.
