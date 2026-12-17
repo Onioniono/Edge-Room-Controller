@@ -64,6 +64,14 @@ desktop.ini
 # Local Human-Facing Development Reports
 /reports/
 
+# Third-party manufacturer documentation
+/docs/datasheets/*
+!/docs/datasheet/INDEX.md
+
+# Agent-maintained technical references
+/docs/references/*
+!/docs/references/INDEX.md
+
 # Logs
 *.log
 logs/
