@@ -1,4 +1,4 @@
-# ESP32-S3 pin map
+# Primary ESP32-S3 pin map
 
 The current firmware source of truth is [hardware_config.h](../../src/esp32/components/hardware_config/include/hardware_config.h). This snapshot records actual definitions, not a new allocation.
 
@@ -19,4 +19,4 @@ GPIO10/11 are not free merely because switch retirement is planned. Remove the o
 
 Earlier hardware notes identified GPIO19/20 for native USB, GPIO43/44 for UART0 programming/debugging, GPIO0/3/45/46 as strapping-related, GPIO35–37 as used by the N8R8 octal memory configuration, and GPIO38 as the onboard RGB LED on a DevKitC-1 revision. Confirm exact board revision and manufacturer documentation before relying on these notes. Preserve development interfaces and avoid conflicts with memory/strapping. No baseline reservation of GPIO17/18 for Pi UART; the earlier Pi reservation is retired, not a blanket declaration of availability.
 
-No encoder, LCD or other future pins have been assigned. Check electrical capabilities, boot states, pin multiplexing, actual wiring and the chosen module before approval. Update this map with the header only through approved changes.
+No encoder or interprocessor-link pins have been assigned on the primary. The Hosyond has a separate GPIO namespace; its connector and panel assignments are not verified. Do not copy candidate board pin tables or reserve pins solely for inactive features. Check electrical capabilities, boot states, pin multiplexing, actual wiring and the chosen module before approval. Update this map with the header only through approved changes.

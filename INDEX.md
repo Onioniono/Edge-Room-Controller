@@ -1,6 +1,6 @@
 # Edge-Room-Controller
 
-Standalone ESP32-S3 smart-room controller: local sensing, lighting, offline voice and timer, manual control, mirror display and explicitly invoked cloud Q&A.
+Standalone ESP32-based smart-room controller: primary room-control firmware and planned independent ESP32-S3 display firmware, local sensing, lighting, offline voice and timer, manual control, hourly weather and explicitly invoked cloud Q&A.
 
 | Location               | Purpose                                                           |
 | ---------------------- | ----------------------------------------------------------------- |

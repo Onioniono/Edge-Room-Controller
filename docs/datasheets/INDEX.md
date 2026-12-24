@@ -22,7 +22,7 @@ Use applicable local documents as the primary source. Access external sources on
 
 Listed local filenames do not establish that documents have been downloaded.
 
-The PEC11R is prospective hardware.
+The PEC11R-4215F-S0024 encoder has been ordered; receipt and physical verification are pending. Hosyond display-board documentation applicability is unresolved; do not treat candidate Elecrow/LCDWIKI/VIEWE specifications as verified for this board.
 
 The exact WS2812E revision is unverified. Available datasheets contain model-label inconsistencies or describe related components. Do NOT alter the hardware-tested LED timing configuration solely to conform to these documents.
 

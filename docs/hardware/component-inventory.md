@@ -1,28 +1,35 @@
 # Component inventory
 
-Existing hardware descriptions are taken from the earlier project documentation and owner development history; not a new physical inventory. Code-specific details are cross-checked against the supplied source snapshot.
+Existing hardware descriptions are taken from earlier documentation and owner development history; not a new physical inventory. Ordered hardware is not yet received, inspected or validated. See [pin map](pin-map.md) for implemented assignments.
 
 ## Existing equipment
 
 | Component | Identified hardware | Use / status |
 |---|---|---|
-| Controller | ESP32-S3 DevKitC-1-compatible, ESP32-S3-WROOM-1-N8R8 | 8 MB flash, 8 MB PSRAM hardware; USB development power; 3.3 V GPIO. Current sdkconfig does not use full memory capacity. |
-| Sensor | BME280 3.3 V breakout | I²C temperature, pressure, humidity; 0x76 configured, 0x60 chip ID. Previously owner-tested. |
-| Microphone | INMP441 I²S MEMS | 3.3 V operation, 24-bit signed serial samples; acquisition not yet validated. |
-| LEDs | WS2812E ECO 5 V addressable RGB | 60 LEDs in firmware; GRB transmission. Earlier documents called this WS2812B; owner identified WS2812E. Verify exact physical strip before changing timing or power assumptions. |
+| Primary controller | ESP32-S3 DevKitC-1-compatible, ESP32-S3-WROOM-1-N8R8 | 8 MB flash, 8 MB PSRAM hardware; USB development power; 3.3 V GPIO. Current sdkconfig does not use full memory capacity. |
+| Sensor | BME280 3.3 V breakout | I2C temperature, pressure, humidity; 0x76 configured, 0x60 chip ID. Previously owner-tested. |
+| Microphone | INMP441 I2S MEMS | 3.3 V operation, 24-bit signed serial samples; acquisition not yet validated. |
+| LEDs | SEZO WS2812E ECO 5 V addressable RGB | 60 LEDs in firmware; GRB transmission. Earlier documents called this WS2812B; owner identified WS2812E. Verify exact physical strip before changing timing or power assumptions. |
 | Logic buffer | SN74AHCT125N | 5 V noninverting buffer for 3.3 V LED data. |
 | Switches | Two toggle switches | Legacy mic mute/cloud enable GPIO inputs; planned retirement. |
 | Supporting parts | Resistors, electrolytic capacitors, breadboard, jumper wires | Existing prototyping equipment; final ratings and inventory not established. |
-| LED power | External 5 V source | Verify current capacity, connections and final load. |
+| LED development power | Adjustable 0-30 V, 0-2 A bench supply | Set to 5 V for strip/buffer. Owner reports successful operation of all LEDs in tested configurations; maximum brightness/current unverified. |
 
-## Needed but not selected/purchased as of documentation setup
+## Ordered, pending receipt and validation
+
+| Item | Selection / status |
+|---|---|
+| Display assembly | [Hosyond 5-inch ESP32-S3 touchscreen, ASIN B0HDNS7B54](https://www.amazon.com/dp/B0HDNS7B54). Ordered; advertised IPS 800 x 480, 8 MB PSRAM, 16 MB flash, capacitive touch and expansion interfaces. Dedicated display application. Actual PCB/panel identity, brightness, current, connector/pinout and touch independence require verification. |
+| Rotary encoder | [Bourns PEC11R-4215F-S0024](https://www.bourns.com/docs/Product-Datasheets/PEC11R.pdf), six-pack ordered. Detented incremental quadrature with pushbutton; verify physical variant and electrical connections before use. Knob cap deferred. |
+
+## Outstanding or deferred purchases
 
 | Item | Selection criteria / decision |
 |---|---|
-| Rotary encoder and knob | Preferred: Bourns PEC11R incremental mechanical family, detents, momentary pushbutton, threaded mounting, shaft/knob fit and durability. Exact SKU open. |
-| Mirror and frame | Affordable, robust, sufficient partial reflectivity/light transmission. Select before LCD. |
-| LCD | ESP32-compatible controller/interface, fit, brightness/contrast through mirror, resource use and cable clearance. No fixed resolution or model. |
-| Backplate and mounts | Likely 3D printed, open back, secure components and ventilate as needed. |
-| Perfboard and wiring | Final dimensions, connectors, insulation and power distribution determined after layout. No custom PCB. |
+| Mirror | Target approximately 6 x 6 in; select after display tests. Specialized smart mirror glass and generic partially reflective mirror remain candidates. |
+| Display connector cables / adapters | Verify included cables, connector family, pinout and breadboard access before purchasing. |
+| Permanent power supply / distribution | Determine regulated 5 V and 3.3 V arrangement from verified requirements and measurements. |
+| Knob, frame, backplate and mounts | Knob optional until final assembly; removable printed frame/backplate, dimensions after physical layout. |
+| Perfboard, wiring and passives | Breadboard first; final dimensions, connectors, insulation and ratings after electrical design. No custom PCB. |
 
-Do not assume a candidate has been purchased or allocate pins before selection. See [outstanding decisions](../outstanding-decisions.md), [pin map](pin-map.md) and [physical/electrical design](INDEX.md).
+Do not assume an ordered item is validated or that exposed pins are available. See [outstanding decisions](../outstanding-decisions.md) and [physical/electrical design](INDEX.md).

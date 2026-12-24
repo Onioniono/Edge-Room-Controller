@@ -4,7 +4,8 @@
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | [Baseline](baseline.md)                                 | Required end-product behavior and scope                                                     |
 | [Architecture](architecture.md)                         | Approved system organization, ownership, data flow and scheduling constraints               |
-| [Firmware components](../src/esp32/components/INDEX.md) | Source paths, component boundaries, current interfaces and implementation limitations       |
+| [Primary firmware components](../src/esp32/components/INDEX.md) | Source paths, component boundaries, current interfaces and implementation limitations       |
+| [Display firmware](../src/display/INDEX.md)              | Independent display application location and implementation status                         |
 | [Hardware](hardware/INDEX.md)                           | Physical/electrical design, inventory and pin map                                           |
 | [Outstanding decisions](outstanding-decisions.md)       | Unresolved design choices; owner-controlled, not assignments                                |
 | [Validation record](validation-record.md)               | Attributable verification evidence and limitations                                          |

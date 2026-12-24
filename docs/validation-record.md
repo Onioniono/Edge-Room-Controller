@@ -11,6 +11,6 @@ Historical owner-reported results reconstructed from earlier development discuss
 | I2S / audio | Archived bus/init code and earlier build artifacts. | Physical capture, conversion and continuous processing unconfirmed. |
 | Full baseline | Not implemented in archive. | No integrated memory, timing, stability or hardware acceptance result. |
 
-All archived feature/test flags are disabled; prior build artifacts do not establish execution of disabled code. No fresh compile, simulation, flash or measurement is claimed.
+All archived feature/test flags are disabled; prior build artifacts do not establish execution of disabled code. No fresh compile, simulation, flash or measurement is claimed. The ordered display and encoder have not yet been physically validated.
 
 Record future checks only with attributable evidence: date/revision, relevant configuration, method, expected and observed result, pass/fail/not run, evidence location and limitations. Distinguish static inspection, compilation, executed software tests and owner physical validation. Feature-specific acceptance criteria come from approved requirements and contracts; include relevant regression, error/state, privacy and resource checks. No secrets or personal audio.

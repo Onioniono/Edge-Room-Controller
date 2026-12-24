@@ -1,4 +1,4 @@
-# Firmware components and contracts
+# Primary firmware components and contracts
 
 Read live headers, implementations, and CMake declarations before editing. Responsibilities below express design boundaries; current contracts/status are observations, not proof of functionality. [System architecture](../../../docs/architecture.md) defines cross-component policy; [hardware map](../../../docs/hardware/pin-map.md) defines physical relationships.
 
@@ -16,7 +16,7 @@ Read live headers, implementations, and CMake declarations before editing. Respo
 | audio_service       | [header](audio_service/include/audio_service.h), [C](audio_service/audio_service.c), [CMake](audio_service/CMakeLists.txt)                                                | Audio acquisition, buffers, conversion and speech coordination | i2s_bus                                                                       |
 | system_manager      | [header](system_manager/include/system_manager.h), [C](system_manager/system_manager.c), [config](system_manager/system_config.h), [CMake](system_manager/CMakeLists.txt) | Startup, events and shared policy                              | i2c_bus, bme280, environment_service, ws2812, lighting_service, input_service |
 
-Declared dependencies above exclude framework drivers. The archived manager/input declarations are reciprocal; review actual dependencies during approved integration. `command_router/` was empty, not implemented. ESP-SR, timer, rotary UI, LCD and networking/cloud are unimplemented in this snapshot; no names/paths for future modules are approved here.
+Declared dependencies above exclude framework drivers. The manager still includes `input_service.h` and declares an `input_service` dependency, but that component is absent from the supplied source tree. This is an unresolved integration/build issue, not an assignment or a tested build failure. `command_router/` was empty, not implemented. ESP-SR, timer, rotary input, interprocessor link, Wi-Fi, weather and cloud are unimplemented in this snapshot. The planned display firmware belongs to a separate application, not this registry. No names/paths for future modules are approved here.
 
 ## Existing contracts and implementation limits
 
