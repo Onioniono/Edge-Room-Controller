@@ -4,7 +4,6 @@
 #define ENABLE_I2C_BUS 0
 #define ENABLE_BME280 0
 #define ENABLE_WS2812E 0
-#define ENABLE_INPUT_SWITCHES 0
 #define ENABLE_I2S_BUS 0
 
 // Test Cases
