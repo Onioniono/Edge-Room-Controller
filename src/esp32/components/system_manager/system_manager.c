@@ -4,13 +4,13 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
 
 #include "i2c_bus.h"
 #include "bme280.h"
 #include "environment_service.h"
 #include "ws2812.h"
 #include "lighting_service.h"
-#include "input_service.h"
 
 /************************* 
 Purpose: 
@@ -39,19 +39,6 @@ typedef struct {
 static system_state_t system_state;
 
 // ############################################################################################## //
-// PRIVATE FUNCTIONS
-// ############################################################################################## //
-
-static esp_err_t system_manager_input_acknowledgement(void) {
-    // Temporarily indicate that a physical input was accepted
-    esp_err_t err = lighting_temporary_override(LIGHTING_MODE_ACKNOWLEDGEMENT, 500);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "Failed to acknowledge input with lighting service");
-    }
-    return ESP_OK;
-}
-
-// ############################################################################################## //
 // RTOS FUNCTIONS
 // ############################################################################################## //
 
@@ -71,7 +58,6 @@ static void system_manager_task(void *arg) {
                     } else {
                         // Restore normal behavior
                     }
-                    system_manager_input_acknowledgement();
                     break;
                 // Cloud Enabled
                 case SYSTEM_EVENT_CLOUD_ENABLE_CHANGED:
@@ -81,7 +67,6 @@ static void system_manager_task(void *arg) {
                     } else {
                         // Enter local-only behavior
                     }
-                    system_manager_input_acknowledgement();
                     break;
                 // default
                 default:
@@ -107,7 +92,6 @@ This function initializes the system manager.
     - Environment service initialization (RTOS task; 30 second periodic BME280 sensor readings)
     - WS2812E LEDs initialization
     - Lighting service initialization (RTOS task; queue-based)
-    - Input Service initialization (RTOS task; 500 ms periodic reading)
 Parameters:
 - None
 Returns:
@@ -187,11 +171,6 @@ esp_err_t system_manager_start(void)
     // Start lighting service if WS2812E is enabled
     #if ENABLE_WS2812E
         ESP_ERROR_CHECK(lighting_service_start());
-    #endif
-
-    // Start input service if input switches is enabled
-    #if ENABLE_INPUT_SWITCHES
-        ESP_ERROR_CHECK(input_service_start());
     #endif
 
     // Return ESP_OK to indicate successful start
