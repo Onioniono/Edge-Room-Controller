@@ -11,7 +11,6 @@
 #define TEST_WS2812 0
 #define TEST_AUDIO_SERVICE 1
 #define TEST_LIGHTING_SERVICE 0
-#define TEST_INMP441 0
 
 #if TEST_AUDIO_SERVICE && !ENABLE_I2S_BUS
 #error "The audio service test requires ENABLE_I2S_BUS"

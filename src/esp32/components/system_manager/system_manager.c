@@ -44,60 +44,7 @@ typedef struct {
 static system_state_t system_state = { .microphone_muted = true };
 
 #if TEST_AUDIO_SERVICE
-static struct {
-    TickType_t start;
-    unsigned count;
-    int min;
-    int max;
-    audio_pcm_block_t block;
-} audio_window;
-
-static void audio_test_reset(void) {
-    audio_window.start = xTaskGetTickCount();
-    audio_window.count = 0;
-    audio_window.min = INT16_MAX;
-    audio_window.max = INT16_MIN;
-    audio_window.block = (audio_pcm_block_t){0};
-}
-
-static bool audio_test_poll(system_event_t *event) {
-    char key;
-    if (read(STDIN_FILENO, &key, 1) == 1 && (key == 'e' || key == 'm')) {
-        event->type = SYSTEM_EVENT_MIC_MUTE_CHANGED;
-        event->state = key == 'm';
-        return true;
-    }
-    if (system_state.microphone_muted) {
-        return false;
-    }
-
-    if (audio_service_read(&audio_window.block, 50) == ESP_OK) {
-        for (size_t i = 0; i < AUDIO_PCM_BLOCK_SAMPLES; ++i) {
-            int sample = audio_window.block.samples[i];
-            if (sample < audio_window.min) {
-                audio_window.min = sample;
-            }
-            if (sample > audio_window.max) {
-                audio_window.max = sample;
-            }
-        }
-        audio_window.count += AUDIO_PCM_BLOCK_SAMPLES;
-    }
-
-    TickType_t elapsed = xTaskGetTickCount() - audio_window.start;
-    if (elapsed >= pdMS_TO_TICKS(1000)) {
-        if (audio_window.count == 0) {
-            ESP_LOGE(TAG, "No PCM received, muting microphone");
-            event->type = SYSTEM_EVENT_MIC_MUTE_CHANGED;
-            event->state = true;
-            return true;
-        }
-        ESP_LOGI(TAG, "PCM samples=%u ms=%u min=%d max=%d", audio_window.count,
-                 (unsigned)(elapsed * portTICK_PERIOD_MS), audio_window.min, audio_window.max);
-        audio_test_reset();
-    }
-    return false;
-}
+static QueueHandle_t audio_test_state;
 #endif
 
 // ############################################################################################## //
@@ -109,17 +56,7 @@ static void system_manager_task(void *arg) {
 
     while (1) {
         // Wait until a component/subsystem reports an event
-        TickType_t wait = portMAX_DELAY;
-        #if TEST_AUDIO_SERVICE
-            wait = system_state.microphone_muted ? pdMS_TO_TICKS(50) : 0;
-        #endif
-        bool received = xQueueReceive(system_queue, &event, wait) == pdTRUE;
-        #if TEST_AUDIO_SERVICE
-            if (!received) {
-                received = audio_test_poll(&event);
-            }
-        #endif
-        if (received) {
+        if (xQueueReceive(system_queue, &event, portMAX_DELAY) == pdTRUE) {
             switch (event.type) {
                 // Microphone Mute
                 case SYSTEM_EVENT_MIC_MUTE_CHANGED:
@@ -128,6 +65,9 @@ static void system_manager_task(void *arg) {
                             esp_err_t err = audio_service_set_mute(event.state);
                             if (err != ESP_OK) {
                                 ESP_LOGE(TAG, "Microphone state change failed: %s", esp_err_to_name(err));
+                                #if TEST_AUDIO_SERVICE
+                                    xQueueOverwrite(audio_test_state, &system_state.microphone_muted);
+                                #endif
                                 break;
                             }
                         }
@@ -135,10 +75,7 @@ static void system_manager_task(void *arg) {
                     #endif
                     system_state.microphone_muted = event.state;
                     #if TEST_AUDIO_SERVICE
-                        if (event.state && audio_service_read(&audio_window.block, 0) != ESP_ERR_TIMEOUT) {
-                            ESP_LOGE(TAG, "PCM queue check failed after mute");
-                        }
-                        audio_test_reset();
+                        xQueueOverwrite(audio_test_state, &event.state);
                     #endif
                     if (event.state) {
                         // Insert muted lighting behavior
@@ -242,6 +179,12 @@ esp_err_t system_manager_start(void)
         ESP_LOGE(TAG, "Failed to create system queue");
         return ESP_ERR_NO_MEM;
     }
+    #if TEST_AUDIO_SERVICE
+        static StaticQueue_t state_queue;
+        static uint8_t state_storage[sizeof(bool)];
+        audio_test_state = xQueueCreateStatic(1, sizeof(bool), state_storage, &state_queue);
+    #endif
+
         // Create system manager RTOS task
     BaseType_t result = xTaskCreate(system_manager_task, "system task", SYSTEM_MANAGER_TASK_STACK_SIZE, NULL, SYSTEM_MANAGER_TASK_PRIORITY, NULL);
         // Validate Task Creation
@@ -281,10 +224,6 @@ esp_err_t system_manager_test(void) {
     // Start system manager operations here
     ESP_LOGI(TAG, "Starting system one-shot test(s)...");
     
-    #if TEST_AUDIO_SERVICE
-        ESP_LOGI(TAG, "Audio test starts muted. Press e to enable or m to mute.");
-    #endif
-
     // BME280 sensor test
     #if TEST_BME280
         bme280_data_t sensor_data;
@@ -338,6 +277,69 @@ esp_err_t system_manager_test(void) {
             vTaskDelay(pdMS_TO_TICKS(3000));
             lighting_override_end();
             lighting_off();
+    #endif
+
+    #if TEST_AUDIO_SERVICE
+        ESP_LOGI(TAG, "Audio test starts muted. Press e to enable or m to mute.");
+        static audio_pcm_block_t block;
+        bool muted = true;
+        bool awaiting_state = false;
+        while (true) {
+            TickType_t start = xTaskGetTickCount();
+            unsigned count = 0;
+            int minimum = INT16_MAX;
+            int maximum = INT16_MIN;
+            block = (audio_pcm_block_t){0};
+
+            while (true) {
+                TickType_t wait = muted ? pdMS_TO_TICKS(50) : 0;
+                if (xQueueReceive(audio_test_state, &muted, awaiting_state ? portMAX_DELAY : wait) == pdTRUE) {
+                    awaiting_state = false;
+                    if (muted && audio_service_read(&block, 0) != ESP_ERR_TIMEOUT) {
+                        ESP_LOGE(TAG, "PCM queue check failed after mute");
+                    }
+                    break;
+                }
+
+                char key;
+                if (read(STDIN_FILENO, &key, 1) == 1 && (key == 'e' || key == 'm')) {
+                    esp_err_t err = system_manager_send_event(SYSTEM_EVENT_MIC_MUTE_CHANGED, key == 'm');
+                    awaiting_state = err == ESP_OK;
+                    ESP_ERROR_CHECK_WITHOUT_ABORT(err);
+                    continue;
+                }
+                if (muted) {
+                    continue;
+                }
+
+                if (audio_service_read(&block, 50) == ESP_OK) {
+                    for (size_t i = 0; i < AUDIO_PCM_BLOCK_SAMPLES; ++i) {
+                        int sample = block.samples[i];
+                        if (sample < minimum) {
+                            minimum = sample;
+                        }
+                        if (sample > maximum) {
+                            maximum = sample;
+                        }
+                    }
+                    count += AUDIO_PCM_BLOCK_SAMPLES;
+                }
+
+                TickType_t elapsed = xTaskGetTickCount() - start;
+                if (elapsed >= pdMS_TO_TICKS(1000)) {
+                    if (count == 0) {
+                        ESP_LOGE(TAG, "No PCM received, muting microphone");
+                        esp_err_t err = system_manager_send_event(SYSTEM_EVENT_MIC_MUTE_CHANGED, true);
+                        awaiting_state = err == ESP_OK;
+                        ESP_ERROR_CHECK_WITHOUT_ABORT(err);
+                    } else {
+                        ESP_LOGI(TAG, "PCM samples=%u ms=%u min=%d max=%d", count,
+                                 (unsigned)(elapsed * portTICK_PERIOD_MS), minimum, maximum);
+                    }
+                    break;
+                }
+            }
+        }
     #endif
 
    return ESP_OK; // Placeholder return value for testing purposes
