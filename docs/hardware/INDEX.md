@@ -19,7 +19,7 @@ Wired interprocessor data link (UART preferred; pins/protocol TBD)
 Common signal ground; independent positive supply outputs not tied together
 ```
 
-Historical design values (not final measured assembly): SN74AHCT125N channel 1 pin 1 /OE low, pin 2 input, pin 3 output, pin 14 5 V, pin 7 ground; 330-470 ohm data series resistor, 470-1000 uF bulk capacitor near strip power input, 0.1 uF buffer supply decoupling. Verify actual ratings, polarity and wiring. Legacy switch inputs use pull-ups, active-low; mic L/R selection requires confirmation. Owner reports all 60 LEDs operated on the bench supply in tested configurations; maximum brightness/current unverified.
+Historical design values (not final measured assembly): SN74AHCT125N channel 1 pin 1 /OE low, pin 2 input, pin 3 output, pin 14 5 V, pin 7 ground; 330-470 ohm data series resistor, 470-1000 uF bulk capacitor near strip power input, 0.1 uF buffer supply decoupling. Verify actual ratings, polarity and wiring. See the [pin map](pin-map.md) for microphone slot selection and inactive switch pins. Owner reports all 60 LEDs operated on the bench supply in tested configurations; maximum brightness/current unverified.
 
 ## Final power and connections
 

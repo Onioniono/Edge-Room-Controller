@@ -4,7 +4,7 @@ Owner-controlled. Resolve only when the associated feature is assigned or the ow
 
 | Area | Unresolved |
 |---|---|
-| Audio | INMP441 L/R wiring, sample alignment/conversion, I2S lifecycle owner, buffering and ESP-SR AFE/WakeNet/MultiNet versions/models. |
+| Audio | Physical L/R confirmation, measured sample alignment and ESP-SR AFE/WakeNet/MultiNet versions/models. See [implemented acquisition](../src/esp32/components/INDEX.md). |
 | Memory | Primary flash/PSRAM configuration, partition/model storage, reproducible configuration for each application and simultaneous resource budget. |
 | Voice/timer | Vocabulary, repeated digits, valid minute range, confirmation/correction, cancellation, timeout, fallback, replacement of active timer, reminder color and competing lighting commands. |
 | Privacy | Boot defaults; queued/in-flight audio and requests on disable; exact status indication and any separate network/weather controls. |
@@ -16,6 +16,6 @@ Owner-controlled. Resolve only when the associated feature is assigned or the ow
 | Networking/weather | Wi-Fi connection lifecycle and credentials, failure handling, provisional Open-Meteo provider (research when assigned), forecast fields/location configuration, cache bounds, refresh/current request behavior and network permissions. |
 | Mechanical/electrical | Frame/backplate dimensions/material, perfboard/connectors, routing, final 5 V/3.3 V regulation, supply capacity, simultaneous load, insulation and strain relief. |
 | Cloud | Provider/model, transcription or direct speech input, cost/quotas, TLS/authentication, request format, explicit trigger, capture endpoint, recording/response bounds, timeout/error/cancellation and credential handling. |
-| Integration | Display project initialization and approved component paths, public interfaces, dependency/task ownership, resource limits and feature-specific acceptance checks. Existing primary manager still references absent legacy `input_service`; reconcile only in an approved task. |
+| Integration | Display project initialization and approved component paths, public interfaces, dependency/task ownership, resource limits and feature-specific acceptance checks. |
 
 Approved choices belong in [baseline](baseline.md), [architecture](architecture.md), [hardware](hardware/INDEX.md) or the [component index](../src/esp32/components/INDEX.md), as applicable. Update this list only on owner authorization.

@@ -11,7 +11,7 @@ Intended first-generation standalone smart-room controller, not a statement of i
 
 ## Manual input and privacy
 
-- Physical Bourns PEC11R-4215F-S0024 detented incremental rotary encoder with momentary pushbutton for settings/navigation and supported controls. A knob cap is optional during development. Replace legacy dedicated switches in an approved task, not by repurposing the legacy service.
+- Physical Bourns PEC11R-4215F-S0024 detented incremental rotary encoder with momentary pushbutton for settings/navigation and supported controls. A knob cap is optional during development.
 - Microphone enable is manual only; disable by manual input or local voice. Disabled means no application voice acquisition/processing, voice commands or new question capture/submission. Voice cannot reenable it. This is software privacy, not electrical disconnection.
 - Cloud AI permission is independent; disabling it prevents external AI requests without disabling local control or necessarily disabling weather/network connectivity. Boot defaults and handling of pending audio/requests remain open.
 
