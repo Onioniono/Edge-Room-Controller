@@ -9,6 +9,6 @@
 // Test Cases
 #define TEST_BME280 0
 #define TEST_WS2812 0
-#define TEST_LIGHTING_SERVICE 0
+#define TEST_LIGHTING_SERVICE 1
 #define TEST_INMP441 0
 #define TEST_AUDIO_SERVICE 0
