@@ -7,7 +7,7 @@ Purpose:
 Configure I²S hardware, manage the RX channel, expose raw audio reads
 *************************/
 
-#define I2S_SAMPLE_RATE_HZ 16000
+static bool rx_enabled;
 static i2s_chan_handle_t rx_handle = NULL; // Persistent handle for the I2S RX channel, used for reading audio data from the I2S bus
 
 // ############################################################################################## //
@@ -28,13 +28,21 @@ Notes:
 - The I2S bus is configured in standard mode with a sample width of 32 bits and 2 channels (stereo).
 */
 // ----------------------------------------
-esp_err_t i2s_bus_init(void) {
+esp_err_t i2s_bus_init(uint32_t sample_rate_hz, uint32_t dma_frames) {
+    if (rx_handle != NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (sample_rate_hz == 0 || dma_frames == 0 || dma_frames > 4092 / (2 * sizeof(int32_t))) {
+        return ESP_ERR_INVALID_ARG;
+    }
     esp_err_t err;
     // Configure I2S channel (which I2S controller, DMA buffer count, DMA frame size, etc.)
         // Use default configuration for I2S channel:
             // Note: I2S_NUM_AUTO allows the driver to automatically select an available I2S peripheral
             // Note: I2S_ROLE_MASTER configures the ESP32 as the master device, generating the clock signals for the I2S bus
     i2s_chan_config_t channel_config = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
+    channel_config.dma_desc_num = 4;
+    channel_config.dma_frame_num = dma_frames;
     
     // Create I2S RX Channel
         // i2s_new_channel(channel_config, tx_handle, rx_handle)
@@ -55,25 +63,46 @@ esp_err_t i2s_bus_init(void) {
         },
         // Audio clock configuration (sample rate, clock source, etc.)
             // When the signals are transmitted
-        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(I2S_SAMPLE_RATE_HZ),  // Set sample rate to 16 kHz
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate_hz),  // Set sample rate to 16 kHz
         // Audio data/slot configuration (sample width, left/right channel, etc.)
             // How the data bits are organized
                 // Note: INMP441 outputs 24-bit audio data; WakeNet/ESP-SR expects 16-bit audio data
                     // Audio Service Directory: Convert 24-bit signed audio to 16-bit signed PCM audio data
-        .slot_cfg = I2S_STD_PHILIP_SLOT_DEFAULT_CONFIG(32, 2)  // Set sample width to 32 bits and 2 channels (stereo)
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO)  // Set sample width to 32 bits and 2 channels (stereo)
     };
     // Apply Standard-Mode Configuratoin
     err = i2s_channel_init_std_mode(rx_handle, &std_config);
     if (err != ESP_OK) {
-        return err;
+        ESP_ERROR_CHECK_WITHOUT_ABORT(i2s_bus_deinit());
+    }
+    return err;
+}
+
+esp_err_t i2s_bus_enable(void) {
+    if (rx_handle == NULL || rx_enabled) {
+        return ESP_ERR_INVALID_STATE;
     }
     // Enable I2S RX Channel
-    err = i2s_channel_enable(rx_handle);
-    if (err != ESP_OK) {
-        return err;
+    esp_err_t err = i2s_channel_enable(rx_handle);
+    if (err == ESP_OK) {
+        rx_enabled = true;
     }
+    return err;
+}
 
-    return ESP_OK;
+esp_err_t i2s_bus_disable(void) {
+    if (rx_handle == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!rx_enabled) {
+        return ESP_OK;
+    }
+    // Disable I2S RX Channel
+    esp_err_t err = i2s_channel_disable(rx_handle);
+    if (err == ESP_OK) {
+        rx_enabled = false;
+    }
+    return err;
 }
 
 // ----------------------------------------
@@ -88,9 +117,7 @@ Returns:
 */
 // ----------------------------------------
 esp_err_t i2s_bus_deinit(void) {
-    esp_err_t err;
-    // Disable I2S RX Channel
-    err = i2s_channel_disable(rx_handle);
+    esp_err_t err = i2s_bus_disable();
     if (err != ESP_OK) {
         return err;
     }
@@ -119,17 +146,19 @@ Returns:
 */
 // ----------------------------------------
 esp_err_t i2s_bus_read(void *buffer, size_t requested_bytes, size_t *bytes_read, uint32_t timeout_ms) {
-    // Verify RX channel initialized
-    if (rx_handle == NULL) {
-        return ESP_ERR_INVALID_STATE;
-    }
     // Vallidate input parameters
-    if (buffer == NULL || requested_bytes == 0 || bytes_read == NULL) {
+    if (bytes_read == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
-
     // Initialize output before reading
     *bytes_read = 0;
+    if (buffer == NULL || requested_bytes == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    // Verify RX channel initialized
+    if (!rx_enabled) {
+        return ESP_ERR_INVALID_STATE;
+    }
     // Request audio data from I2S driver's DMA-managed buffers
     esp_err_t err = i2s_channel_read(rx_handle, buffer, requested_bytes, bytes_read, timeout_ms);
     if (err != ESP_OK) {

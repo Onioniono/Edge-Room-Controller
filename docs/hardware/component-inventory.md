@@ -8,10 +8,10 @@ Existing hardware descriptions are taken from earlier documentation and owner de
 |---|---|---|
 | Primary controller | ESP32-S3 DevKitC-1-compatible, ESP32-S3-WROOM-1-N8R8 | 8 MB flash, 8 MB PSRAM hardware; USB development power; 3.3 V GPIO. Current sdkconfig does not use full memory capacity. |
 | Sensor | BME280 3.3 V breakout | I2C temperature, pressure, humidity; 0x76 configured, 0x60 chip ID. Previously owner-tested. |
-| Microphone | INMP441 I2S MEMS | 3.3 V operation, 24-bit signed serial samples; acquisition not yet validated. |
+| Microphone | INMP441 I2S MEMS | 3.3 V operation, 24-bit signed serial samples; [owner bench results](../validation-record.md#audio-bench-evidence). |
 | LEDs | SEZO WS2812E ECO 5 V addressable RGB | 60 LEDs in firmware; GRB transmission. Earlier documents called this WS2812B; owner identified WS2812E. Verify exact physical strip before changing timing or power assumptions. |
 | Logic buffer | SN74AHCT125N | 5 V noninverting buffer for 3.3 V LED data. |
-| Switches | Two toggle switches | Legacy mic mute/cloud enable GPIO inputs; planned retirement. |
+| Switches | Two toggle switches | GPIO10/11 remain defined but inactive in firmware. |
 | Supporting parts | Resistors, electrolytic capacitors, breadboard, jumper wires | Existing prototyping equipment; final ratings and inventory not established. |
 | LED development power | Adjustable 0-30 V, 0-2 A bench supply | Set to 5 V for strip/buffer. Owner reports successful operation of all LEDs in tested configurations; maximum brightness/current unverified. |
 
