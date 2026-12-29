@@ -11,6 +11,11 @@
 #include "environment_service.h"
 #include "ws2812.h"
 #include "lighting_service.h"
+#include "audio_service.h"
+
+#if TEST_AUDIO_SERVICE
+#include <unistd.h>
+#endif
 
 /************************* 
 Purpose: 
@@ -36,7 +41,64 @@ typedef struct {
     bool microphone_muted;
     bool cloud_enabled;
 } system_state_t;
-static system_state_t system_state;
+static system_state_t system_state = { .microphone_muted = true };
+
+#if TEST_AUDIO_SERVICE
+static struct {
+    TickType_t start;
+    unsigned count;
+    int min;
+    int max;
+    audio_pcm_block_t block;
+} audio_window;
+
+static void audio_test_reset(void) {
+    audio_window.start = xTaskGetTickCount();
+    audio_window.count = 0;
+    audio_window.min = INT16_MAX;
+    audio_window.max = INT16_MIN;
+    audio_window.block = (audio_pcm_block_t){0};
+}
+
+static bool audio_test_poll(system_event_t *event) {
+    char key;
+    if (read(STDIN_FILENO, &key, 1) == 1 && (key == 'e' || key == 'm')) {
+        event->type = SYSTEM_EVENT_MIC_MUTE_CHANGED;
+        event->state = key == 'm';
+        return true;
+    }
+    if (system_state.microphone_muted) {
+        return false;
+    }
+
+    if (audio_service_read(&audio_window.block, 50) == ESP_OK) {
+        for (size_t i = 0; i < AUDIO_PCM_BLOCK_SAMPLES; ++i) {
+            int sample = audio_window.block.samples[i];
+            if (sample < audio_window.min) {
+                audio_window.min = sample;
+            }
+            if (sample > audio_window.max) {
+                audio_window.max = sample;
+            }
+        }
+        audio_window.count += AUDIO_PCM_BLOCK_SAMPLES;
+    }
+
+    TickType_t elapsed = xTaskGetTickCount() - audio_window.start;
+    if (elapsed >= pdMS_TO_TICKS(1000)) {
+        if (audio_window.count == 0) {
+            ESP_LOGE(TAG, "No PCM received, muting microphone");
+            event->type = SYSTEM_EVENT_MIC_MUTE_CHANGED;
+            event->state = true;
+            return true;
+        }
+        ESP_LOGI(TAG, "PCM samples=%u ms=%u min=%d max=%d", audio_window.count,
+                 (unsigned)(elapsed * portTICK_PERIOD_MS), audio_window.min, audio_window.max);
+        audio_test_reset();
+    }
+    return false;
+}
+#endif
 
 // ############################################################################################## //
 // RTOS FUNCTIONS
@@ -47,11 +109,37 @@ static void system_manager_task(void *arg) {
 
     while (1) {
         // Wait until a component/subsystem reports an event
-        if (xQueueReceive(system_queue, &event, portMAX_DELAY) == pdTRUE) {
+        TickType_t wait = portMAX_DELAY;
+        #if TEST_AUDIO_SERVICE
+            wait = system_state.microphone_muted ? pdMS_TO_TICKS(50) : 0;
+        #endif
+        bool received = xQueueReceive(system_queue, &event, wait) == pdTRUE;
+        #if TEST_AUDIO_SERVICE
+            if (!received) {
+                received = audio_test_poll(&event);
+            }
+        #endif
+        if (received) {
             switch (event.type) {
                 // Microphone Mute
                 case SYSTEM_EVENT_MIC_MUTE_CHANGED:
+                    #if ENABLE_I2S_BUS
+                        {
+                            esp_err_t err = audio_service_set_mute(event.state);
+                            if (err != ESP_OK) {
+                                ESP_LOGE(TAG, "Microphone state change failed: %s", esp_err_to_name(err));
+                                break;
+                            }
+                        }
+                        ESP_LOGI(TAG, "Microphone %s", event.state ? "muted" : "enabled");
+                    #endif
                     system_state.microphone_muted = event.state;
+                    #if TEST_AUDIO_SERVICE
+                        if (event.state && audio_service_read(&audio_window.block, 0) != ESP_ERR_TIMEOUT) {
+                            ESP_LOGE(TAG, "PCM queue check failed after mute");
+                        }
+                        audio_test_reset();
+                    #endif
                     if (event.state) {
                         // Insert muted lighting behavior
                         // Later notify audio service (when created)
@@ -86,12 +174,6 @@ static void system_manager_task(void *arg) {
 /*
 Description:
 This function initializes the system manager.
-- Includes: 
-    - I2C bus initialization
-    - BME280 sensor initialization
-    - Environment service initialization (RTOS task; 30 second periodic BME280 sensor readings)
-    - WS2812E LEDs initialization
-    - Lighting service initialization (RTOS task; queue-based)
 Parameters:
 - None
 Returns:
@@ -123,7 +205,7 @@ esp_err_t system_manager_init(void)
 
     // Initialize the I2S bus
     #if ENABLE_I2S_BUS
-        ESP_ERROR_CHECK(i2s_bus_init());
+        ESP_ERROR_CHECK(audio_service_init());
     #endif
 
     // Return ESP_OK to indicate successful initialization
@@ -149,6 +231,10 @@ esp_err_t system_manager_start(void)
 {
     // Start system manager operations here
     ESP_LOGI(TAG, "Starting system manager...");
+
+    #if ENABLE_I2S_BUS
+        ESP_ERROR_CHECK(audio_service_start());
+    #endif
 
     // Create system manager queue
     system_queue = xQueueCreate(8, sizeof(system_event_t));
@@ -195,6 +281,10 @@ esp_err_t system_manager_test(void) {
     // Start system manager operations here
     ESP_LOGI(TAG, "Starting system one-shot test(s)...");
     
+    #if TEST_AUDIO_SERVICE
+        ESP_LOGI(TAG, "Audio test starts muted. Press e to enable or m to mute.");
+    #endif
+
     // BME280 sensor test
     #if TEST_BME280
         bme280_data_t sensor_data;
