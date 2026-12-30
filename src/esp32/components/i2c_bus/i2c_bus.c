@@ -4,6 +4,11 @@
 #include "i2c_bus.h"
 #include "hardware_config.h"
 
+/************************* 
+Purpose: 
+I2C bus initialization.
+*************************/
+
 static const char *TAG = "i2c_bus";   // Tag for logging
 static i2c_master_bus_handle_t i2c_bus_handle = NULL;   // Handle for the I2C master bus
 

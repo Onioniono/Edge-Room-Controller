@@ -8,6 +8,11 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
+/************************* 
+Purpose: 
+This file contains the implementation of functions to control the WS2812B RGB LED lighting service, including setting colors, brightness, and modes.
+*************************/
+
 static const char *TAG = "LIGHTING_SERVICE";    // Tag for logging
 
 // Contains public variables of current LED state

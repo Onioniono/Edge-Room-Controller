@@ -4,7 +4,7 @@
 
 /************************* 
 Purpose: 
-Configure I²S hardware, manage the RX channel, expose raw audio reads
+Generic I2S peripheral communication
 *************************/
 
 static bool rx_enabled;
@@ -16,17 +16,6 @@ static i2s_chan_handle_t rx_handle = NULL; // Persistent handle for the I2S RX c
 
 // ----------------------------------------
 // Initialize I2S Bus
-/*
-Description:
-This function initializes the I2S bus with the specified configuration and stores the handle in rx_handle.
-Parameters:
-- None
-Returns:
-- ESP_OK if successful, or an appropriate error code if failed.
-Notes:
-- The I2S bus is configured for the INMP441 microphone, which outputs 24-bit audio data at a sample rate of 16 kHz.
-- The I2S bus is configured in standard mode with a sample width of 32 bits and 2 channels (stereo).
-*/
 // ----------------------------------------
 esp_err_t i2s_bus_init(uint32_t sample_rate_hz, uint32_t dma_frames) {
     if (rx_handle != NULL) {
@@ -107,14 +96,6 @@ esp_err_t i2s_bus_disable(void) {
 
 // ----------------------------------------
 // Deinitialize I2S Bus
-/*
-Description:
-This function deinitializes the I2S bus and releases any resources associated with it.
-Parameters:
-- None
-Returns:
-- ESP_OK if successful, or an appropriate error code if failed.
-*/
 // ----------------------------------------
 esp_err_t i2s_bus_deinit(void) {
     esp_err_t err = i2s_bus_disable();
@@ -133,17 +114,6 @@ esp_err_t i2s_bus_deinit(void) {
 
 // ----------------------------------------
 // Read I2S Bus
-/*
-Description:
-This function reads audio data from the I2S bus into the provided destination buffer.
-Parameters:
-- buffer: Pointer to the destination buffer where the audio data will be stored.
-- requested_bytes: The number of bytes to read from the I2S bus.
-- bytes_read: Pointer to a variable where the actual number of bytes read will be stored.
-- timeout_ms: The maximum time to wait for data to be available, in milliseconds.
-Returns:
-- ESP_OK if successful, or an appropriate error code if failed.
-*/
 // ----------------------------------------
 esp_err_t i2s_bus_read(void *buffer, size_t requested_bytes, size_t *bytes_read, uint32_t timeout_ms) {
     // Vallidate input parameters

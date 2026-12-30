@@ -8,20 +8,11 @@
 
 #include "i2c_bus.h"
 
-// --------------------------------------------------------------------------------------------------------------------------
-// BME280.c
-/*
-Description:
+/************************* 
+Purpose: 
 Contains the implementation of functions to interface with the BME280 environmental sensor over I2C.
-Notes:
-- Conversion formulas for temperature, pressure, and humidity are based on the BME280 datasheet.
-- Compensation functions use floating point due to periodic task being long enough to allow for floating point operations without significant performance impact.
-*/
-// --------------------------------------------------------------------------------------------------------------------------
+*************************/
 
-// ------------------------------
-// BME280 Sensor Constants
-// ------------------------------
 #define BME280_CHIP_ID 0x60
 #define BME280_CHIP_ID_REG 0xD0
 #define BME280_I2C_ADDRESS 0x76
@@ -35,9 +26,6 @@ Notes:
 #define BME280_CTRL_HUM_VALUE 0x01  // Humidity oversampling x1
 #define BME280_CTRL_MEAS_VALUE 0x27 // Temperature and Pressure oversampling x1, Normal mode
 
-// ------------------------------
-// BME280 Sensor Handle and Calibration Data
-// ------------------------------
 static const char *TAG = "bme280";                      // Tag for logging
 static i2c_master_dev_handle_t bme280_handle = NULL;    // Handle for the BME280 device
 static int32_t t_fine; // Variable to hold the fine temperature value for compensation calculations

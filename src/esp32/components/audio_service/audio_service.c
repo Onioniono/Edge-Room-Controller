@@ -9,7 +9,7 @@
 
 /************************* 
 Purpose: 
-Continuously acquire audio, manage application buffers, prepare samples, coordinate speech recognition
+Audio acquisition, conversion, buffering and availability.
 *************************/
 
 #define AUDIO_RAW_FRAME_COUNT AUDIO_PCM_BLOCK_SAMPLES                                       // # of raw audio frames to acquire before processing
@@ -45,16 +45,6 @@ static QueueHandle_t pcm_queue;
 // ############################################################################################## //
 // ----------------------------------------
 // Convert 24-bit audio to 16-bit PCM
-/*
-Description:
-Convert INMP441 data into 16-bit PCM audio data for WakeNet/ESP-SR
-Parameters:
-- currently n/a
-Returns:
-- currently n/a
-Notes:
-- currently n/a
-*/
 // ----------------------------------------
 static void audio_convert_samples(void) {
     for (size_t i = 0; i < AUDIO_RAW_FRAME_COUNT; ++i) {
@@ -69,16 +59,6 @@ static void audio_convert_samples(void) {
 
 // ----------------------------------------
 // Process Audio Samples
-/*
-Description:
-Feed prepared audio into the processing pipeline for speech recognition
-Parameters:
-- currently n/a
-Returns:
-- currently n/a
-Notes:
-- currently n/a
-*/
 // ----------------------------------------
 static void audio_process_samples(void) {
     audio_convert_samples();
@@ -109,18 +89,6 @@ static esp_err_t audio_request_mute(bool mute) {
 // ############################################################################################## //
 // ----------------------------------------
 // Initialize Audio Service
-/*
-Description:
-Initialize the audio subsystem and necessary resources for audio acquisition and processing
-Parameters:
-- None
-Returns:
-- ESP_OK if successful, or an appropriate error code if failed.
-Notes:
-- Does not have ESP-SR resources initialized yet; those will be initialized later when needed.
-- Dynamically allocates memory for the raw audio buffer and initializes the I2S bus for audio acquisition.
-- If initialization fails, it cleans up any allocated resources to prevent memory leaks.
-*/
 // ----------------------------------------
 esp_err_t audio_service_init(void) {
     // Prevent repreated initialization
@@ -157,16 +125,6 @@ esp_err_t audio_service_init(void) {
 
 // ----------------------------------------
 // Stop Audio Service
-/*
-Description:
-Stop audio processing and release resources when needed
-Parameters:
-- currently n/a
-Returns:
-- currently n/a
-Notes:
-- currently n/a
-*/
 // ----------------------------------------
 esp_err_t audio_service_stop(void) {
     // Stop audio service operations here
@@ -184,16 +142,6 @@ esp_err_t audio_service_stop(void) {
 
 // ----------------------------------------
 // Enable or disable microphone processing
-/*
-Description:
-Enable/disable microphone processing logically, without physically disconnecting the microphone
-Parameters:
-- currently n/a
-Returns:
-- currently n/a
-Notes:
-- currently n/a
-*/
 // ----------------------------------------
 esp_err_t audio_service_set_mute(bool mute) {
     // Enable/disable microphone here
@@ -222,16 +170,6 @@ esp_err_t audio_service_read(audio_pcm_block_t *block, uint32_t timeout_ms) {
 // ############################################################################################## //
 // ----------------------------------------
 // Create Audio Service Task
-/*
-Description:
-Create the RTOS task for audio acquisition and processing using private functions
-Parameters:
-- currently n/a
-Returns:
-- currently n/a
-Notes:
-- currently n/a
-*/
 // ----------------------------------------
 static void audio_service_task(void *arg) {
     bool ready = false;
@@ -270,16 +208,6 @@ static void audio_service_task(void *arg) {
 
 // ----------------------------------------
 // Start Audio Service
-/*
-Description:
-Start the audio-processing task
-Parameters:
-- currently n/a
-Returns:
-- currently n/a
-Notes:
-- currently n/a
-*/
 // ----------------------------------------
 esp_err_t audio_service_start(void) {
     // Start audio service operations here

@@ -20,7 +20,7 @@
 /************************* 
 Purpose: 
 Initialize and manage system-wide services.
-Coordinate system-wide states such as muted, idle, and listening.
+- System lifecycle, operating state, privacy, and coordination
 *************************/
 
 static const char *TAG = "SYSTEM_MANAGER";  // Tag for logging

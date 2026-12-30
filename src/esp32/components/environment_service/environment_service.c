@@ -8,6 +8,11 @@
 
 #include "bme280.h"
 
+/************************* 
+Purpose: 
+Environment service for reading temperature, pressure, and humidity data from the BME280 sensor and logging it periodically.
+*************************/
+
 #define ENVIRONMENT_TASK_PERIOD_MS 30000 // 30 seconds
 #define ENVIRONMENT_TASK_STACK_SIZE 4096
 #define ENVIRONMENT_TASK_PRIORITY 5
