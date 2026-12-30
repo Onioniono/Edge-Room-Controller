@@ -1,13 +1,14 @@
 # Validation record
 
-Owner-reported bench results and inspection of [primary firmware](../src/esp32/components/INDEX.md) at `4a94cce`. No build, simulation, flash or hardware test was run during this documentation update.
+Owner-reported bench results and inspection of [primary firmware](../src/esp32/components/INDEX.md). Revisions are identified below where known. No agent build, simulation, flash or hardware test was run during this documentation update.
 
 | Area               | Historical evidence                                                                                                                | Limits                                                                                |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | BME280 / I2C       | Chip ID 0x60 at 0x76, compensated readings and PulseView logic-analyzer inspection (register 0xF7, repeated START, ACK/NACK/STOP). | Owner-reported success; not rerun.                                                    |
 | Environment        | Periodic readings alongside lighting.                                                                                              | Owner-reported operation; conditional acquisition and current integration not tested. |
 | WS2812E / lighting | RMT LED output, colors, brightness and acknowledgement; ms-to-tick issue corrected.                                                | Owner-reported success; final electrical load/timing and timer behavior untested.     |
-| Manager startup    | Owner reports successful operation with the current dependency set.                                                                | No separate startup trace supplied.                                                   |
+| Manager startup    | Stage 1 trace shows audio initialization, speech startup and the manual serial test.                                                | Speech test configuration only.                                                       |
+| ESP-SR Stage 1     | [Boot, model initialization, sustained processing and restart passed](#esp-sr-stage-1).                                              | Recognition behavior and long-term stability untested.                                  |
 | INMP441 audio      | Owner observed changing signed PCM levels and enable/mute messages.                                                                | n/a                                                                                   |
 | Full baseline      | Partial implementation.                                                                                                            | No integrated memory, timing, stability or hardware acceptance result.                |
 
@@ -22,5 +23,24 @@ The owner supplied nine one-second serial windows from ambient noise, finger sna
 - The excerpt ends with mute at 12,141 ms. It does not establish post-mute clock shutdown, queue clearing, restart, signal alignment or sustained loss-free operation.
 
 Commit `4a94cce` records a successful audio test and contains the relocated loop. No separate post-relocation measurements were supplied.
+
+## ESP-SR Stage 1
+
+**Ready for Stage 2 development.** The owner built, flashed and monitored the speech test. The third serial trace reports a 2026-12-29 build, ESP-IDF 5.5.1, `49509f9-dirty` and ELF prefix `228f6cfd2`, matching the local ELF. The source review used `a90b992`. The log does not identify a clean flashed commit.
+
+- **Boot and models.** The 240 MHz ESP32-S3 reported 8 MiB flash and passed the 8 MiB octal PSRAM startup test at 80 MHz. The [4 MiB model partition](../src/esp32/partitions.csv) loaded NSNet4, VADNet1 Medium, both WakeNet 10 models (`wn10_heynova`, `wn10_himuse`), English `mn7_en` and `fst`. MultiNet initialized and remained idle.
+- **Processing.** The [speech service](../src/esp32/components/speech_service/speech_service.c) runs NSNet4 on CPU 1 before feeding the single-mic FD AFE. Two 256-sample blocks form one 512-sample frame. CPU 0 fetches mono PCM16. All 81 windows matched fed and fetched counts. Excluding the first, 1,306,624 samples over 81.66 s averaged 16,000.8/s against 16,000 expected. Peaks ranged from 13 to 5,029 across the run. Neither the earlier feed overflow nor the idle watchdog recurred.
+- **Memory and mute.** Streaming free/largest bytes were 195,803/114,688 internal and 3,738,672/3,670,016 PSRAM. Boot was muted. Manual enable at 7,311 ms ended with mute acknowledged at 90,411 ms. One empty-ring warning coincided with shutdown, consistent with a pending fetch timing out after input stopped. Both ESP-DL minimization notices preceded successful WakeNet initialization.
+
+### Switching and power follow-up
+
+The owner supplied a separate serial excerpt and bench readings. Test date and flashed revision were unspecified.
+
+- **Restart passed.** Two enabled intervals ended in acknowledged mutes at 50,241 and 75,981 ms. No periodic output appeared between the first mute and restart. The AFE and NSNet4 were recreated before re-enable at 68,911 ms. All 13 windows matched fed and fetched counts. Empty-ring warnings coincided with both mutes.
+- **Memory recovery.** Both mutes returned identical free/largest byte counts of 239,907/114,688 internal and 5,322,196/5,111,808 PSRAM. No progressive loss was visible across those two snapshots.
+- **Bench power.** The owner observed approximately 5.05 V in both states, about 70 mA muted and 100 mA enabled, with negligible observed ripple. Estimated input power was about 0.35 W muted and 0.51 W enabled. These readings cover the tested setup. Individual microphone consumption and peak supply requirements were not measured.
+- **Limits.** Physical I²S clock shutdown, long-term memory stability, stack margins and combined workloads remain unverified. The latest-block queue can overwrite unread PCM before feed. Matching counters cannot prove lossless capture, suppression quality, wake-word accuracy or VAD behavior.
+
+## Recording checks
 
 Record future checks only with attributable evidence: date/revision, relevant configuration, method, expected and observed result, pass/fail/not run, evidence location and limitations. Distinguish static inspection, compilation, executed software tests and owner physical validation. Feature-specific acceptance criteria come from approved requirements and contracts; include relevant regression, error/state, privacy and resource checks. No secrets or personal audio.
