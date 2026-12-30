@@ -29,7 +29,7 @@ The exact WS2812E revision is unverified. Available datasheets contain model-lab
 ## Restrictions
 
 - Only this INDEX.md is Git-tracked.
-- Manufacturer documents are local-only and read-only to agents.
+- Manufacturer documents are local-only and read-only.
 - Do not download, create, modify, rename, or remove documents.
 - Verify document revision and applicability before use.
 - Cite the original source and relevant page, table, or section.
