@@ -4,7 +4,7 @@
 
 /************************* 
 Purpose: 
-Generic I2S peripheral communication
+Generic I2S peripheral communication.
 *************************/
 
 static bool rx_enabled;
