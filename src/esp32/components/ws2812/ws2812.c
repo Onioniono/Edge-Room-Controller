@@ -9,6 +9,11 @@
 #include "driver/rmt_tx.h"
 #include "esp_rom_sys.h"
 
+/************************* 
+Purpose: 
+This file contains the implementation of functions to control the WS2812B RGB LED lighting service, including setting colors, brightness, and modes.
+*************************/
+
 #define WS2812_RMT_RESOLUTION_HZ 10000000   // 10 MHz resolution for RMT
 #define WS2812_RMT_MEM_SYMOLS 64            // Number of symbols in RMT memory for WS2812
 #define WS2812_RMT_QUEUE_DEPTH 4            // Depth of the RMT queue for WS2812

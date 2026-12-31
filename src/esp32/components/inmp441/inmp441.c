@@ -1,6 +1,11 @@
 #include "inmp441.h"
 #include "i2s_bus.h"
 
+/************************* 
+Purpose: 
+This file contains the implementation of functions to interface with the INMP441 microphone over I2S.
+*************************/
+
 #define INMP441_STARTUP_FRAMES ((1U << 18) / 64U)
 
 static uint32_t frames_per_block;

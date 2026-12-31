@@ -12,20 +12,26 @@
 #include "ws2812.h"
 #include "lighting_service.h"
 #include "audio_service.h"
+#include "speech_service.h"
+#include "command_router.h"
 
-#if TEST_AUDIO_SERVICE
+#if TEST_AUDIO_SERVICE || TEST_SPEECH_SERVICE
 #include <unistd.h>
 #endif
 
 /************************* 
 Purpose: 
 Initialize and manage system-wide services.
-Coordinate system-wide states such as muted, idle, and listening.
+- System lifecycle, operating state, privacy, and coordination
 *************************/
 
 static const char *TAG = "SYSTEM_MANAGER";  // Tag for logging
 static QueueHandle_t system_queue = NULL;     // Private Queue Handle
+#if ENABLE_SPEECH_SERVICE
+#define SYSTEM_MANAGER_TASK_STACK_SIZE 12288
+#else
 #define SYSTEM_MANAGER_TASK_STACK_SIZE 3072
+#endif
 #define SYSTEM_MANAGER_TASK_PRIORITY 3
 
 // Struct used for storing messaged events/commands
@@ -43,7 +49,7 @@ typedef struct {
 } system_state_t;
 static system_state_t system_state = { .microphone_muted = true };
 
-#if TEST_AUDIO_SERVICE
+#if TEST_AUDIO_SERVICE || TEST_SPEECH_SERVICE
 static QueueHandle_t audio_test_state;
 #endif
 
@@ -51,18 +57,85 @@ static QueueHandle_t audio_test_state;
 // RTOS FUNCTIONS
 // ############################################################################################## //
 
+#if ENABLE_SPEECH_SERVICE
+static esp_err_t mute_microphone(void) {
+    esp_err_t err = speech_service_set_mute(true);
+    if (err == ESP_OK) {
+        system_state.microphone_muted = true;
+    }
+    return err;
+}
+
+#if ENABLE_WS2812E
+static esp_err_t set_light(bool on) {
+    esp_err_t err = on ? lighting_set_mode(LIGHTING_MODE_IDLE) : lighting_off();
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "Light %s queued", on ? "on" : "off");
+    }
+    return err;
+}
+#endif
+
+static void dispatch_speech_command(void) {
+    static const command_targets_t targets = {
+        .mute_microphone = mute_microphone,
+        #if ENABLE_WS2812E
+            .set_light = set_light,
+        #endif
+    };
+    int id = speech_service_take_command();
+    if (id == COMMAND_NONE || !speech_service_is_running()) {
+        return;
+    }
+    esp_err_t err = command_router_dispatch(id, &targets);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Command %d failed: %s", id, esp_err_to_name(err));
+    } else if (system_state.microphone_muted) {
+        ESP_LOGI(TAG, "Microphone muted by voice");
+    }
+}
+#endif
+
 static void system_manager_task(void *arg) {
     system_event_t event;
+    #if ENABLE_SPEECH_SERVICE
+        esp_err_t speech_err = speech_service_init(TEST_SPEECH_SERVICE);
+        #if TEST_SPEECH_SERVICE
+            bool ready = speech_err == ESP_OK;
+            xQueueOverwrite(audio_test_state, &ready);
+        #endif
+        if (speech_err != ESP_OK) {
+            ESP_LOGE(TAG, "Speech unavailable, microphone stays muted: %s", esp_err_to_name(speech_err));
+        }
+    #endif
 
     while (1) {
         // Wait until a component/subsystem reports an event
-        if (xQueueReceive(system_queue, &event, portMAX_DELAY) == pdTRUE) {
+        TickType_t wait = portMAX_DELAY;
+        #if ENABLE_SPEECH_SERVICE
+            if (!system_state.microphone_muted && !speech_service_is_running()) {
+                esp_err_t err = mute_microphone();
+                if (err == ESP_OK) {
+                    ESP_LOGW(TAG, "Microphone muted after speech fault");
+                } else {
+                    ESP_LOGE(TAG, "Speech shutdown failed: %s", esp_err_to_name(err));
+                }
+            }
+            if (!system_state.microphone_muted) {
+                wait = pdMS_TO_TICKS(100);
+            }
+        #endif
+        if (xQueueReceive(system_queue, &event, wait) == pdTRUE) {
             switch (event.type) {
                 // Microphone Mute
                 case SYSTEM_EVENT_MIC_MUTE_CHANGED:
                     #if ENABLE_I2S_BUS
                         {
-                            esp_err_t err = audio_service_set_mute(event.state);
+                            #if ENABLE_SPEECH_SERVICE
+                                esp_err_t err = speech_service_set_mute(event.state);
+                            #else
+                                esp_err_t err = audio_service_set_mute(event.state);
+                            #endif
                             if (err != ESP_OK) {
                                 ESP_LOGE(TAG, "Microphone state change failed: %s", esp_err_to_name(err));
                                 #if TEST_AUDIO_SERVICE
@@ -99,6 +172,11 @@ static void system_manager_task(void *arg) {
                     break;
             }
         }
+        #if ENABLE_SPEECH_SERVICE
+            if (!system_state.microphone_muted) {
+                dispatch_speech_command();
+            }
+        #endif
     }
 }
 
@@ -179,7 +257,7 @@ esp_err_t system_manager_start(void)
         ESP_LOGE(TAG, "Failed to create system queue");
         return ESP_ERR_NO_MEM;
     }
-    #if TEST_AUDIO_SERVICE
+    #if TEST_AUDIO_SERVICE || TEST_SPEECH_SERVICE
         static StaticQueue_t state_queue;
         static uint8_t state_storage[sizeof(bool)];
         audio_test_state = xQueueCreateStatic(1, sizeof(bool), state_storage, &state_queue);
@@ -277,6 +355,29 @@ esp_err_t system_manager_test(void) {
             vTaskDelay(pdMS_TO_TICKS(3000));
             lighting_override_end();
             lighting_off();
+    #endif
+
+    #if TEST_SPEECH_SERVICE
+        bool ready;
+        if (xQueueReceive(audio_test_state, &ready, pdMS_TO_TICKS(15000)) != pdTRUE || !ready) {
+            ESP_LOGE(TAG, "Speech test unavailable. Check ESP-SR startup logs.");
+            return ESP_OK;
+        }
+        ESP_LOGI(TAG, "Stage 3 starts muted. Press e to enable or m to mute.");
+        ESP_LOGI(TAG, "Try a command without a wake. Expect no action.");
+        ESP_LOGI(TAG, "Say 'Hey Nova' or 'Hey Muse' before each command. Wait for Listening.");
+        ESP_LOGI(TAG, "Stay quiet once to check timeout, then wake again.");
+        #if ENABLE_WS2812E
+            ESP_LOGI(TAG, "'Turn on the light' for purple, then wake again for 'Turn off the light'.");
+        #endif
+        ESP_LOGI(TAG, "Try 'Mute the microphone' and 'Turn off the microphone'. Press e between tests.");
+        while (true) {
+            char key;
+            if (read(STDIN_FILENO, &key, 1) == 1 && (key == 'e' || key == 'm')) {
+                ESP_ERROR_CHECK_WITHOUT_ABORT(system_manager_send_event(SYSTEM_EVENT_MIC_MUTE_CHANGED, key == 'm'));
+            }
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
     #endif
 
     #if TEST_AUDIO_SERVICE

@@ -4,10 +4,10 @@ Owner-controlled. Resolve only when the associated feature is assigned or the ow
 
 | Area | Unresolved |
 |---|---|
-| Audio | Physical L/R confirmation, measured sample alignment and ESP-SR AFE/WakeNet/MultiNet versions/models. See [implemented acquisition](../src/esp32/components/INDEX.md). |
-| Memory | Primary flash/PSRAM configuration, partition/model storage, reproducible configuration for each application and simultaneous resource budget. |
-| Voice/timer | Vocabulary, repeated digits, valid minute range, confirmation/correction, cancellation, timeout, fallback, replacement of active timer, reminder color and competing lighting commands. |
-| Privacy | Boot defaults; queued/in-flight audio and requests on disable; exact status indication and any separate network/weather controls. |
+| Audio | Physical L/R confirmation and measured sample alignment remain open. The [primary firmware](../src/esp32/INDEX.md#local-speech-and-command-routing) records the implemented ESP-SR version and models. |
+| Memory | Reproducibility for each application and resource margins under simultaneous loads remain open. Primary flash, PSRAM and model storage are configured. See [bench limits](validation-record.md#esp-sr-stage-3). |
+| Voice/timer | Timer vocabulary, repeated digits, minute range, confirmation/correction, cancellation, timeout, fallback, timer replacement, reminder color and competing lighting requests remain open. The [current phrases and window](../src/esp32/main/INDEX.md#active-serial-test) cover lighting and microphone mute. |
+| Privacy | Final boot defaults, status indication, pending capture and external request handling on disable, and separate network/weather controls remain open. The [local speech implementation](../src/esp32/components/INDEX.md#speech-processing) starts muted and clears pending recognition on successful mute. |
 | Manual input | Ordered PEC11R-4215F-S0024; confirm physical variant, pinout, encoder attachment to primary or display, GPIO/debounce/navigation and final knob/mount. |
 | Display hardware | Verify received Hosyond board revision and markings, panel, pinout, connector type/cables, backlight control, supply/current, optical performance and touch independence. Candidate Elecrow/LCDWIKI/VIEWE documentation is not yet verified as applicable. |
 | Interprocessor link | UART preferred, SPI alternative; verify electrical levels and exposed pins, shared functions (including touch interrupt/audio/SD), primary allocation, protocol framing, bounds, recovery and state synchronization. |
