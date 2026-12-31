@@ -2,6 +2,8 @@
 
 Owner-reported bench results and inspection of [primary firmware](../src/esp32/components/INDEX.md). Revisions are identified below where known. No agent build, simulation, flash or hardware test was run during this documentation update.
 
+**ESP-SR Stages 1–3 are implemented.** Source reviewed at `46af9a8` covers local speech processing, wake and voice activity detection, English command recognition and routing to lighting and microphone mute. The owner traces below cover specific bench scenarios. No clean-build reproduction or full-system acceptance run is recorded.
+
 | Area               | Historical evidence                                                                                                                | Limits                                                                                |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | BME280 / I2C       | Chip ID 0x60 at 0x76, compensated readings and PulseView logic-analyzer inspection (register 0xF7, repeated START, ACK/NACK/STOP). | Owner-reported success; not rerun.                                                    |
@@ -18,7 +20,7 @@ The display and encoder have no recorded physical validation.
 
 ## Audio bench evidence
 
-The owner supplied nine one-second serial windows from ambient noise, finger snaps and clapping before the [test relocation](../src/esp32/main/INDEX.md). The exact flashed revision and test date were unspecified.
+The owner supplied nine one-second serial windows from ambient noise, finger snaps and clapping before the raw audio test moved into `system_manager_test()`. The exact flashed revision and test date were unspecified.
 
 - Enable at 2,191 ms. The first window contained 12,032 samples, consistent with the startup discard and block timing. The next eight alternated between 15,872 and 16,128, averaging 16,000 samples/s.
 - One quiet-range window spanned -90 to +78. Two windows reached -32,768 and the highest positive value was +31,849. The negative limit suggests possible clipping. Extrema alone cannot establish its cause or duration.
@@ -28,7 +30,7 @@ Commit `4a94cce` records a successful audio test and contains the relocated loop
 
 ## ESP-SR Stage 1
 
-**Ready for Stage 2 development.** The owner built, flashed and monitored the speech test. The third serial trace reports a 2026-12-29 build, ESP-IDF 5.5.1, `49509f9-dirty` and ELF prefix `228f6cfd2`, matching the local ELF. The source review used `a90b992`. The log does not identify a clean flashed commit.
+**Initialization and streaming passed.** The owner built, flashed and monitored the speech test. The third serial trace reports a 2026-12-29 build, ESP-IDF 5.5.1, `49509f9-dirty` and ELF prefix `228f6cfd2`, matching the local ELF at review time. The source review used `a90b992`. The log does not identify a clean flashed commit.
 
 - **Boot and models.** The 240 MHz ESP32-S3 reported 8 MiB flash and passed the 8 MiB octal PSRAM startup test at 80 MHz. The [4 MiB model partition](../src/esp32/partitions.csv) loaded NSNet4, VADNet1 Medium, both WakeNet 10 models (`wn10_heynova`, `wn10_himuse`), English `mn7_en` and `fst`. MultiNet initialized and remained idle.
 - **Processing.** The [speech service](../src/esp32/components/speech_service/speech_service.c) runs NSNet4 on CPU 1 before feeding the single-mic FD AFE. Two 256-sample blocks form one 512-sample frame. CPU 0 fetches mono PCM16. All 81 windows matched fed and fetched counts. Excluding the first, 1,306,624 samples over 81.66 s averaged 16,000.8/s against 16,000 expected. Peaks ranged from 13 to 5,029 across the run. Neither the earlier feed overflow nor the idle watchdog recurred.
@@ -45,7 +47,7 @@ The owner supplied a separate serial excerpt and bench readings. Test date and f
 
 ## ESP-SR Stage 2
 
-**Guided detection passed.** The owner spoke toward the microphone at conversational volume from about 2 ft (0.6 m), approximately following the [manager cues](../src/esp32/components/system_manager/system_manager.c). The serial trace reports ESP-IDF 5.5.1, a 2026-12-30 application build, `7b1f2d7-dirty` and ELF prefix `adb774cd8`, matching the local ELF. Source reviewed at `c8b1b44`.
+**Guided detection passed.** The owner spoke toward the microphone at conversational volume from about 2 ft (0.6 m), approximately following the Stage 2 prompts. The serial trace reports ESP-IDF 5.5.1, a 2026-12-30 application build, `7b1f2d7-dirty` and ELF prefix `adb774cd8`, matching the local ELF at review time. Source reviewed at `c8b1b44`.
 
 - Quiet produced silence. Ordinary speech produced speech then silence without a wake. “Hey Nova” triggered model 1 and “Hey Muse” triggered model 2 once each. The [speech service](../src/esp32/components/speech_service/speech_service.c) counted no extra wake for channel verification.
 - The owner also tried “Hi Muse” after the guided sequence. The second Muse hit is consistent with that attempt. The model reports the same identifier for both greetings. The final two speech intervals had no wake, consistent with the owner's bare-name tests. Session totals were six speech starts, one Nova wake and two Muse wakes.

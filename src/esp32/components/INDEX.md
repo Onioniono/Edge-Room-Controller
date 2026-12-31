@@ -15,10 +15,11 @@ Read live headers, implementations, and CMake declarations before editing. Respo
 | i2s_bus             | [header](i2s_bus/include/i2s_bus.h), [C](i2s_bus/i2s_bus.c), [CMake](i2s_bus/CMakeLists.txt)                                                                              | I2S RX lifecycle and byte reads                                                       | hardware_config                                                               |
 | inmp441             | [header](inmp441/include/inmp441.h), [C](inmp441/inmp441.c), [CMake](inmp441/CMakeLists.txt)                                                                              | Microphone format, startup and block validation                                       | i2s_bus                                                                       |
 | audio_service       | [header](audio_service/include/audio_service.h), [C](audio_service/audio_service.c), [CMake](audio_service/CMakeLists.txt)                                                | Acquisition lifecycle, PCM conversion and buffering                                   | inmp441                                                                       |
-| system_manager      | [header](system_manager/include/system_manager.h), [C](system_manager/system_manager.c), [config](system_manager/system_config.h), [CMake](system_manager/CMakeLists.txt) | Startup, events and shared policy                                                     | i2c_bus, bme280, environment_service, ws2812, lighting_service, audio_service |
-| command_router      | [header](command_router/include/command_router.h), [C](command_router/command_router.c), [CMake](command_router/CMakeLists.txt)                                           | Identifiy command destination, dispatch subsystem requests, common command interface. | system_manager                                                                |
+| speech_service | [header](speech_service/include/speech_service.h), [C](speech_service/speech_service.c), [CMake](speech_service/CMakeLists.txt) | ESP-SR lifecycle, audio processing, wake, VAD and local command detection | audio_service, command_router, espressif__esp-sr, esp_partition, spi_flash |
+| system_manager | [header](system_manager/include/system_manager.h), [C](system_manager/system_manager.c), [config](system_manager/system_config.h), [CMake](system_manager/CMakeLists.txt) | Startup, events, policy and command targets | i2c_bus, bme280, environment_service, ws2812, lighting_service, audio_service, speech_service, command_router |
+| command_router | [header](command_router/include/command_router.h), [C](command_router/command_router.c), [CMake](command_router/CMakeLists.txt) | Command IDs and dispatch to manager-supplied actions | — |
 
-Declared dependencies exclude framework drivers. Command routing, ESP-SR, timer, rotary input, interprocessor link, Wi-Fi, weather and cloud are unimplemented. The display firmware is a separate application.
+Dependencies include private requirements. Timer, rotary input, interprocessor link, Wi-Fi, weather and cloud remain unimplemented. The display firmware is a separate application.
 
 ## Existing contracts and implementation limits
 
@@ -32,7 +33,15 @@ Declared dependencies exclude framework drivers. Command routing, ESP-SR, timer,
 | i2s_bus             | `i2s_bus_init(sample_rate_hz, dma_frames)` prepares Philips master RX with two 32-bit slots. Enable/disable control RX separately from deinit. Reads use caller storage, byte counts and a timeout in ms.                                                                                                                                                                             |
 | inmp441             | 16 kHz, left slot (L/R low). Rejects short reads and discards 4,096 frames (256 ms) after each enable.                                                                                                                                                                                                                                                                                |
 | audio_service       | Init and start leave RX muted. `audio_service_set_mute(bool)` waits for the worker. Successful mute disables RX and clears pending service data. Stop retains resources for restart. `audio_service_read(block, timeout_ms)` copies the latest 256 signed mono PCM16 samples. New blocks overwrite unread data.                                                                       |
-| system_manager      | Initializes and starts audio through the service. `system_manager_send_event(type, state)` queues mic mute or cloud state changes. The manager updates mute state after service success. The [serial test](../main/INDEX.md) runs in `system_manager_test()`.                                                                                                                         |
+| speech_service | `speech_service_init(diagnostics)` loads the [selected models](../INDEX.md#local-speech-and-command-routing) and starts muted. `speech_service_set_mute(true)` stops capture and waits up to one second for both speech workers to idle before clearing the pending ID and releasing active AFE and NSNet4 instances. MultiNet persists across sessions. |
+| command_router | `command_router_dispatch(id, targets)` invokes mute (1), light on (2) or light off (3). Unknown IDs and unavailable actions return `ESP_ERR_NOT_SUPPORTED`. There is no voice enable action. |
+| system_manager | `system_manager_send_event(type, state)` queues manual mute changes or cloud permission flags. The manager updates mute state after service success and requests mute on speech faults. It dispatches voice commands only while unmuted and running. Lighting requests select the idle preset or off. See the [serial test](../main/INDEX.md#active-serial-test). |
+
+## Speech processing
+
+The feed worker applies NSNet4 to each 256-sample mono PCM16 block before feeding the single-mic `AFE_TYPE_FD` at 16 kHz. The AFE has no playback reference, echo cancellation or second suppression stage. AFE fetch and MultiNet chunk lengths must match. The owner observed 512 samples per frame.
+
+The fetch worker tracks VAD independently. A fresh WakeNet detection pauses WakeNet and opens one six-second MultiNet window. Subsequent frames include silence. Recognition or timeout clears the window and restores wake detection. Only the top result is considered. If it fails validation, no command is dispatched. A single pending ID blocks new windows until `speech_service_take_command()` consumes it or shutdown clears it. The manager handles a queued event before polling the ID. No audio buffer passes to the router.
 
 ## Existing RTOS definitions
 
@@ -40,8 +49,10 @@ Declared dependencies exclude framework drivers. Command routing, ESP-SR, timer,
 | ------------------- | ----------: | -------: | --------------------------------- |
 | environment_task    |        4096 |        5 | Delay 30,000 ms after acquisition |
 | lighting_task       |        4096 |        5 | Queue, 8 entries                  |
-| system_manager_task |        3072 |        3 | Queue, 8 entries                  |
+| system_manager_task | 12288 with speech, otherwise 3072 | 3 | 8-entry event queue, 100 ms wait while unmuted with speech enabled |
 | audio_service_task | 4096 | 6 | Control notifications while muted, 50 ms RX timeout while enabled |
+| sr_feed | 8192 | 5 | CPU 1, session start then PCM reads with 50 ms timeout |
+| sr_fetch | 8192 | 5 | CPU 0, first frame then AFE fetch with 100 ms wait |
 
 Audio uses four 2,048-byte DMA buffers and one 2,048-byte raw buffer. Each 16 ms block supplies 256 frames. The service takes the upper 16 bits of each left-aligned 24-bit sample and restores the signed value. A short or failed read triggers a shutdown attempt and error log.
 
