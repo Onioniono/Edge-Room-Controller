@@ -13,6 +13,7 @@
 #include "lighting_service.h"
 #include "audio_service.h"
 #include "speech_service.h"
+#include "command_router.h"
 
 #if TEST_AUDIO_SERVICE || TEST_SPEECH_SERVICE
 #include <unistd.h>
@@ -56,6 +57,45 @@ static QueueHandle_t audio_test_state;
 // RTOS FUNCTIONS
 // ############################################################################################## //
 
+#if ENABLE_SPEECH_SERVICE
+static esp_err_t mute_microphone(void) {
+    esp_err_t err = speech_service_set_mute(true);
+    if (err == ESP_OK) {
+        system_state.microphone_muted = true;
+    }
+    return err;
+}
+
+#if ENABLE_WS2812E
+static esp_err_t set_light(bool on) {
+    esp_err_t err = on ? lighting_set_mode(LIGHTING_MODE_IDLE) : lighting_off();
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "Light %s queued", on ? "on" : "off");
+    }
+    return err;
+}
+#endif
+
+static void dispatch_speech_command(void) {
+    static const command_targets_t targets = {
+        .mute_microphone = mute_microphone,
+        #if ENABLE_WS2812E
+            .set_light = set_light,
+        #endif
+    };
+    int id = speech_service_take_command();
+    if (id == COMMAND_NONE || !speech_service_is_running()) {
+        return;
+    }
+    esp_err_t err = command_router_dispatch(id, &targets);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Command %d failed: %s", id, esp_err_to_name(err));
+    } else if (system_state.microphone_muted) {
+        ESP_LOGI(TAG, "Microphone muted by voice");
+    }
+}
+#endif
+
 static void system_manager_task(void *arg) {
     system_event_t event;
     #if ENABLE_SPEECH_SERVICE
@@ -74,9 +114,8 @@ static void system_manager_task(void *arg) {
         TickType_t wait = portMAX_DELAY;
         #if ENABLE_SPEECH_SERVICE
             if (!system_state.microphone_muted && !speech_service_is_running()) {
-                esp_err_t err = speech_service_set_mute(true);
+                esp_err_t err = mute_microphone();
                 if (err == ESP_OK) {
-                    system_state.microphone_muted = true;
                     ESP_LOGW(TAG, "Microphone muted after speech fault");
                 } else {
                     ESP_LOGE(TAG, "Speech shutdown failed: %s", esp_err_to_name(err));
@@ -133,6 +172,11 @@ static void system_manager_task(void *arg) {
                     break;
             }
         }
+        #if ENABLE_SPEECH_SERVICE
+            if (!system_state.microphone_muted) {
+                dispatch_speech_command();
+            }
+        #endif
     }
 }
 
@@ -319,30 +363,18 @@ esp_err_t system_manager_test(void) {
             ESP_LOGE(TAG, "Speech test unavailable. Check ESP-SR startup logs.");
             return ESP_OK;
         }
-        static const char *const cues[] = {
-            "Stay quiet. Expect silence and no wake.",
-            "Say 'The room is quiet' and pause. Expect speech then silence, no wake.",
-            "Say 'Hey Nova' once and pause. Expect model 1.",
-            "Say 'Hey Muse' once and pause. Expect model 2.",
-            "Check for one wake per model. Press m for totals or continue listening."
-        };
-        size_t next_cue = 0;
-        TickType_t last_cue = 0;
-        ESP_LOGI(TAG, "Stage 2 starts muted. Press e to start the speech test or m to mute.");
+        ESP_LOGI(TAG, "Stage 3 starts muted. Press e to enable or m to mute.");
+        ESP_LOGI(TAG, "Try a command without a wake. Expect no action.");
+        ESP_LOGI(TAG, "Say 'Hey Nova' or 'Hey Muse' before each command. Wait for Listening.");
+        ESP_LOGI(TAG, "Stay quiet once to check timeout, then wake again.");
+        #if ENABLE_WS2812E
+            ESP_LOGI(TAG, "'Turn on the light' for purple, then wake again for 'Turn off the light'.");
+        #endif
+        ESP_LOGI(TAG, "Try 'Mute the microphone' and 'Turn off the microphone'. Press e between tests.");
         while (true) {
             char key;
             if (read(STDIN_FILENO, &key, 1) == 1 && (key == 'e' || key == 'm')) {
                 ESP_ERROR_CHECK_WITHOUT_ABORT(system_manager_send_event(SYSTEM_EVENT_MIC_MUTE_CHANGED, key == 'm'));
-            }
-            if (!speech_service_is_running()) {
-                next_cue = 0;
-            } else if (next_cue < sizeof(cues) / sizeof(cues[0])) {
-                TickType_t now = xTaskGetTickCount();
-                if (next_cue == 0 || now - last_cue >= pdMS_TO_TICKS(5000)) {
-                    ESP_LOGI(TAG, "%s", cues[next_cue]);
-                    ++next_cue;
-                    last_cue = now;
-                }
             }
             vTaskDelay(pdMS_TO_TICKS(50));
         }

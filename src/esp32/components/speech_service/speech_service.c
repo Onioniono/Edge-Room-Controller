@@ -4,10 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include "audio_service.h"
+#include "command_router.h"
 #include "esp_afe_sr_models.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_mn_models.h"
+#include "esp_mn_speech_commands.h"
 #include "esp_nsn_models.h"
 #include "esp_partition.h"
 #include "esp_process_sdkconfig.h"
@@ -44,6 +46,8 @@ static EventGroupHandle_t state;
 static srmodel_list_t *models;
 static const esp_mn_iface_t *mn;
 static model_iface_data_t *mn_data;
+static bool commands_allocated;
+static atomic_int pending_command;
 static const esp_nsn_iface_t *nsnet;
 static esp_nsn_data_t *ns_data;
 static const esp_afe_sr_iface_t *afe;
@@ -118,6 +122,43 @@ static esp_err_t check_model_partition(const esp_partition_t *part) {
     return ESP_OK;
 }
 
+static esp_err_t configure_commands(void) {
+    static const struct {
+        command_id_t id;
+        const char *text;
+    } phrases[] = {
+        { COMMAND_MIC_MUTE, "mute the microphone" },
+        { COMMAND_MIC_MUTE, "turn off the microphone" },
+        { COMMAND_LIGHT_ON, "turn on the light" },
+        { COMMAND_LIGHT_OFF, "turn off the light" }
+    };
+    const size_t count = sizeof(phrases) / sizeof(phrases[0]);
+    esp_err_t err = esp_mn_commands_alloc(mn, mn_data);
+    if (err != ESP_OK) {
+        return err;
+    }
+    commands_allocated = true;
+    for (size_t i = 0; i < count; ++i) {
+        err = esp_mn_commands_add(phrases[i].id, phrases[i].text);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "MultiNet phrase %u failed: %s", (unsigned)i, esp_err_to_name(err));
+            return err;
+        }
+        const esp_mn_phrase_t *added = esp_mn_commands_get_from_index((int)i);
+        if (!added || added->command_id != (int)phrases[i].id || !added->phonemes || !added->phonemes[0]) {
+            ESP_LOGE(TAG, "Incomplete MultiNet phrase %u", (unsigned)i);
+            return ESP_ERR_INVALID_RESPONSE;
+        }
+    }
+    const esp_mn_error_t *errors = esp_mn_commands_update();
+    if (errors) {
+        ESP_LOGE(TAG, "MultiNet rejected %d phrases", errors->num);
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    ESP_LOGI(TAG, "MultiNet English phrases=%u", (unsigned)count);
+    return ESP_OK;
+}
+
 static esp_err_t load_models(void) {
     const esp_partition_t *part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
                                                           ESP_PARTITION_SUBTYPE_ANY, "model");
@@ -145,7 +186,8 @@ static esp_err_t load_models(void) {
 
     char *name = esp_srmodel_filter(models, "mn7_en", NULL);
     mn = esp_mn_handle_from_name(name);
-    if (!mn || !mn->create || !mn->destroy || !mn->get_samp_rate || !mn->get_samp_chunksize) {
+    if (!mn || !mn->create || !mn->destroy || !mn->get_samp_rate || !mn->get_samp_chunksize ||
+        !mn->check_speech_command || !mn->set_speech_commands || !mn->clean || !mn->detect || !mn->get_results) {
         return ESP_ERR_NOT_SUPPORTED;
     }
     mn_data = mn->create(name, MN_TIMEOUT_MS);
@@ -155,6 +197,10 @@ static esp_err_t load_models(void) {
     }
     if (mn->get_samp_rate(mn_data) != SPEECH_RATE_HZ || mn->get_samp_chunksize(mn_data) <= 0) {
         return ESP_ERR_INVALID_RESPONSE;
+    }
+    err = configure_commands();
+    if (err != ESP_OK) {
+        return err;
     }
     ESP_LOGI(TAG, "mn7_en initialized, chunk=%d", mn->get_samp_chunksize(mn_data));
     log_memory("MultiNet");
@@ -226,7 +272,8 @@ static esp_err_t create_afe(void) {
     afe = esp_afe_handle_from_config(cfg);
     if (!afe || !afe->create_from_config || !afe->destroy || !afe->feed || !afe->fetch_with_delay ||
         !afe->get_samp_rate || !afe->get_feed_channel_num || !afe->get_fetch_channel_num ||
-        !afe->get_feed_chunksize || !afe->get_fetch_chunksize || !afe->get_vadnet_threshold) {
+        !afe->get_feed_chunksize || !afe->get_fetch_chunksize || !afe->get_vadnet_threshold ||
+        !afe->disable_wakenet || !afe->enable_wakenet) {
         afe_config_free(defaults);
         return ESP_ERR_NOT_SUPPORTED;
     }
@@ -246,8 +293,9 @@ static esp_err_t create_afe(void) {
     fetch_samples = afe->get_fetch_chunksize(afe_data);
     if (afe->get_samp_rate(afe_data) != SPEECH_RATE_HZ ||
         afe->get_feed_channel_num(afe_data) != 1 || afe->get_fetch_channel_num(afe_data) != 1 ||
-        input <= 0 || input > SPEECH_RATE_HZ || fetch_samples <= 0 || fetch_samples > SPEECH_RATE_HZ) {
-        ESP_LOGE(TAG, "Unexpected AFE format");
+        input <= 0 || input > SPEECH_RATE_HZ || fetch_samples <= 0 || fetch_samples > SPEECH_RATE_HZ ||
+        fetch_samples != mn->get_samp_chunksize(mn_data)) {
+        ESP_LOGE(TAG, "Incompatible AFE and MultiNet formats");
         destroy_afe();
         return ESP_ERR_INVALID_SIZE;
     }
@@ -281,6 +329,10 @@ static esp_err_t create_afe(void) {
 
 bool speech_service_is_running(void) {
     return initialized && !(xEventGroupGetBits(state) & STOP);
+}
+
+int speech_service_take_command(void) {
+    return atomic_exchange(&pending_command, COMMAND_NONE);
 }
 
 static void allow_idle(TickType_t *last_break) {
@@ -351,7 +403,59 @@ typedef struct {
     int last_wake_model;
     unsigned speech_starts;
     unsigned wake_count[2];
+    bool listening;
+    TickType_t window_start;
 } detection_state_t;
+
+static bool process_command(detection_state_t *session, int16_t *samples) {
+    esp_mn_state_t status = ESP_MN_STATE_TIMEOUT;
+    if (xTaskGetTickCount() - session->window_start < pdMS_TO_TICKS(MN_TIMEOUT_MS)) {
+        status = mn->detect(mn_data, samples);
+        if (xTaskGetTickCount() - session->window_start >= pdMS_TO_TICKS(MN_TIMEOUT_MS)) {
+            status = ESP_MN_STATE_TIMEOUT;
+        }
+    }
+    if (status == ESP_MN_STATE_DETECTING || !speech_service_is_running()) {
+        return true;
+    }
+
+    int id = COMMAND_NONE;
+    if (status == ESP_MN_STATE_DETECTED) {
+        const esp_mn_results_t *results = mn->get_results(mn_data);
+        if (!results || results->num < 0 || results->num > ESP_MN_RESULT_MAX_NUM) {
+            ESP_LOGE(TAG, "Invalid MultiNet result");
+            return false;
+        }
+        if (results->num > 0 && esp_mn_commands_get_string(results->command_id[0]) &&
+            results->prob[0] >= 0.0f && results->prob[0] <= 1.0f) {
+            id = results->command_id[0];
+        } else {
+            ESP_LOGW(TAG, "Rejected MultiNet result");
+        }
+    } else if (status == ESP_MN_STATE_TIMEOUT) {
+        if (diagnostics_enabled) {
+            ESP_LOGI(TAG, "Command timeout");
+        }
+    } else {
+        ESP_LOGE(TAG, "Invalid MultiNet state %d", (int)status);
+        return false;
+    }
+
+    mn->clean(mn_data);
+    session->listening = false;
+    int wake_enabled = afe->enable_wakenet(afe_data);
+    if (wake_enabled != 1) {
+        ESP_LOGE(TAG, "WakeNet restart failed: %d", wake_enabled);
+        return false;
+    }
+    if (id != COMMAND_NONE && speech_service_is_running()) {
+        if (diagnostics_enabled) {
+            ESP_LOGI(TAG, "MultiNet command id=%d", id);
+        }
+        atomic_store(&pending_command, id);
+    }
+    return true;
+}
 
 static bool process_detections(detection_state_t *session, const afe_fetch_result_t *result) {
     if (result->vad_state != VAD_SILENCE && result->vad_state != VAD_SPEECH) {
@@ -387,14 +491,27 @@ static bool process_detections(detection_state_t *session, const afe_fetch_resul
         }
     }
 
-    if (model != 0 && model != session->last_wake_model) {
+    bool wake = model != 0 && model != session->last_wake_model;
+    session->last_wake_model = model;
+    if (session->listening) {
+        return process_command(session, result->data);
+    }
+    if (wake && atomic_load(&pending_command) == COMMAND_NONE) {
+        int wake_enabled = afe->disable_wakenet(afe_data);
+        if (wake_enabled != 0) {
+            ESP_LOGE(TAG, "WakeNet pause failed: %d", wake_enabled);
+            return false;
+        }
+        mn->clean(mn_data);
+        session->window_start = xTaskGetTickCount();
+        session->listening = true;
         ++session->wake_count[model - 1];
         if (diagnostics_enabled) {
             ESP_LOGI(TAG, "WakeNet %s model=%d word=%d", model == 1 ? "Nova" : "Muse",
                      model, result->wake_word_index);
+            ESP_LOGI(TAG, "Listening for one command (%d ms)", MN_TIMEOUT_MS);
         }
     }
-    session->last_wake_model = model;
     return true;
 }
 
@@ -463,6 +580,9 @@ static void fetch_task(void *arg) {
             }
             allow_idle(&last_break);
         }
+        if (session.listening) {
+            mn->clean(mn_data);
+        }
         if (diagnostics_enabled && session.vad_known) {
             ESP_LOGI(TAG, "Session speech_starts=%u Nova=%u Muse=%u",
                      session.speech_starts, session.wake_count[0], session.wake_count[1]);
@@ -507,6 +627,10 @@ esp_err_t speech_service_init(bool diagnostics) {
     if (err != ESP_OK) {
         log_memory("ESP-SR failure");
         destroy_afe();
+        if (commands_allocated) {
+            esp_mn_commands_free();
+            commands_allocated = false;
+        }
         if (mn_data) {
             mn->destroy(mn_data);
             mn_data = NULL;
@@ -535,6 +659,7 @@ esp_err_t speech_service_set_mute(bool mute) {
             ESP_LOGE(TAG, "Waiting for AFE workers to stop");
             return ESP_ERR_TIMEOUT;
         }
+        atomic_store(&pending_command, COMMAND_NONE);
         if (session_open) {
             destroy_afe();
             session_open = false;
@@ -554,6 +679,7 @@ esp_err_t speech_service_set_mute(bool mute) {
     }
     esp_err_t err = audio_service_set_mute(false);
     if (err == ESP_OK) {
+        atomic_store(&pending_command, COMMAND_NONE);
         atomic_store_explicit(&fed_samples, 0, memory_order_relaxed);
         session_open = true;
         xEventGroupClearBits(state, STOP | BOTH_IDLE | FIRST_FRAME);
