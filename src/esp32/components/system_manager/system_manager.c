@@ -319,11 +319,30 @@ esp_err_t system_manager_test(void) {
             ESP_LOGE(TAG, "Speech test unavailable. Check ESP-SR startup logs.");
             return ESP_OK;
         }
-        ESP_LOGI(TAG, "Speech test starts muted. Press e to enable or m to mute.");
+        static const char *const cues[] = {
+            "Stay quiet. Expect silence and no wake.",
+            "Say 'The room is quiet' and pause. Expect speech then silence, no wake.",
+            "Say 'Hey Nova' once and pause. Expect model 1.",
+            "Say 'Hey Muse' once and pause. Expect model 2.",
+            "Check for one wake per model. Press m for totals or continue listening."
+        };
+        size_t next_cue = 0;
+        TickType_t last_cue = 0;
+        ESP_LOGI(TAG, "Stage 2 starts muted. Press e to start the speech test or m to mute.");
         while (true) {
             char key;
             if (read(STDIN_FILENO, &key, 1) == 1 && (key == 'e' || key == 'm')) {
                 ESP_ERROR_CHECK_WITHOUT_ABORT(system_manager_send_event(SYSTEM_EVENT_MIC_MUTE_CHANGED, key == 'm'));
+            }
+            if (!speech_service_is_running()) {
+                next_cue = 0;
+            } else if (next_cue < sizeof(cues) / sizeof(cues[0])) {
+                TickType_t now = xTaskGetTickCount();
+                if (next_cue == 0 || now - last_cue >= pdMS_TO_TICKS(5000)) {
+                    ESP_LOGI(TAG, "%s", cues[next_cue]);
+                    ++next_cue;
+                    last_cue = now;
+                }
             }
             vTaskDelay(pdMS_TO_TICKS(50));
         }

@@ -23,6 +23,8 @@
 #define STALL_MS 1000
 #define FEED_CORE 1
 #define FETCH_CORE 0
+#define NOVA_MODEL "wn10_heynova"
+#define MUSE_MODEL "wn10_himuse"
 #define INTERNAL_RAM (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
 #define EXTERNAL_RAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 
@@ -55,7 +57,7 @@ static bool diagnostics_enabled;
 static atomic_uint fed_samples;
 
 static char *const required_models[] = {
-    "nsnet4", "vadnet1_medium", "wn10_heynova", "wn10_himuse", "mn7_en", "fst"
+    "nsnet4", "vadnet1_medium", NOVA_MODEL, MUSE_MODEL, "mn7_en", "fst"
 };
 
 static void log_memory(const char *phase) {
@@ -205,14 +207,15 @@ static esp_err_t create_afe(void) {
     cfg->vad_init = true;
     cfg->vad_model_name = esp_srmodel_filter(models, "vadnet1_medium", NULL);
     cfg->wakenet_init = true;
-    cfg->wakenet_model_name = esp_srmodel_filter(models, "wn10_heynova", NULL);
-    cfg->wakenet_model_name_2 = esp_srmodel_filter(models, "wn10_himuse", NULL);
+    cfg->wakenet_model_name = esp_srmodel_filter(models, NOVA_MODEL, NULL);
+    cfg->wakenet_model_name_2 = esp_srmodel_filter(models, MUSE_MODEL, NULL);
 
     if (!afe_config_check(cfg) || cfg->afe_type != AFE_TYPE_FD ||
         cfg->pcm_config.mic_num != 1 || cfg->pcm_config.ref_num != 0 ||
         cfg->aec_init || cfg->se_init || cfg->agc_init || cfg->output_playback_channel ||
         cfg->ns_init || !cfg->vad_init || !cfg->vad_model_name || !cfg->wakenet_init ||
         !cfg->wakenet_model_name || !cfg->wakenet_model_name_2 ||
+        strcmp(cfg->wakenet_model_name, NOVA_MODEL) != 0 || strcmp(cfg->wakenet_model_name_2, MUSE_MODEL) != 0 ||
         !esp_vadn_handle_from_name(cfg->vad_model_name) ||
         !esp_wn_handle_from_name(cfg->wakenet_model_name) || !esp_wn_handle_from_name(cfg->wakenet_model_name_2)) {
         ESP_LOGE(TAG, "AFE rejected the required single-mic configuration");
@@ -342,6 +345,59 @@ static void feed_task(void *arg) {
     }
 }
 
+typedef struct {
+    bool vad_known;
+    vad_state_t vad;
+    int last_wake_model;
+    unsigned speech_starts;
+    unsigned wake_count[2];
+} detection_state_t;
+
+static bool process_detections(detection_state_t *session, const afe_fetch_result_t *result) {
+    if (result->vad_state != VAD_SILENCE && result->vad_state != VAD_SPEECH) {
+        ESP_LOGE(TAG, "Invalid VAD state %d", (int)result->vad_state);
+        return false;
+    }
+
+    int model = 0;
+    switch (result->wakeup_state) {
+        case WAKENET_NO_DETECT:
+        case WAKENET_CHANNEL_VERIFIED:
+            break;
+        case WAKENET_DETECTED:
+            model = result->wakenet_model_index;
+            if ((model != 1 && model != 2) || result->wake_word_index < 1) {
+                ESP_LOGE(TAG, "Invalid WakeNet model=%d word=%d", model, result->wake_word_index);
+                return false;
+            }
+            break;
+        default:
+            ESP_LOGE(TAG, "Invalid WakeNet state %d", (int)result->wakeup_state);
+            return false;
+    }
+
+    if (!session->vad_known || session->vad != result->vad_state) {
+        session->vad_known = true;
+        session->vad = result->vad_state;
+        if (session->vad == VAD_SPEECH) {
+            ++session->speech_starts;
+        }
+        if (diagnostics_enabled) {
+            ESP_LOGI(TAG, "VAD %s", session->vad == VAD_SPEECH ? "speech" : "silence");
+        }
+    }
+
+    if (model != 0 && model != session->last_wake_model) {
+        ++session->wake_count[model - 1];
+        if (diagnostics_enabled) {
+            ESP_LOGI(TAG, "WakeNet %s model=%d word=%d", model == 1 ? "Nova" : "Muse",
+                     model, result->wake_word_index);
+        }
+    }
+    session->last_wake_model = model;
+    return true;
+}
+
 static void fetch_task(void *arg) {
     while (true) {
         xEventGroupWaitBits(state, START_FETCH, pdTRUE, pdFALSE, portMAX_DELAY);
@@ -353,6 +409,7 @@ static void fetch_task(void *arg) {
         TickType_t start = xTaskGetTickCount();
         TickType_t last = start;
         TickType_t last_break = start;
+        detection_state_t session = {0};
         unsigned samples = 0;
         int peak = 0;
         bool first = true;
@@ -377,6 +434,10 @@ static void fetch_task(void *arg) {
                 break;
             }
             last = now;
+            if (!process_detections(&session, result)) {
+                xEventGroupSetBits(state, STOP);
+                break;
+            }
             if (!diagnostics_enabled) {
                 allow_idle(&last_break);
                 continue;
@@ -401,6 +462,10 @@ static void fetch_task(void *arg) {
                 start = now;
             }
             allow_idle(&last_break);
+        }
+        if (diagnostics_enabled && session.vad_known) {
+            ESP_LOGI(TAG, "Session speech_starts=%u Nova=%u Muse=%u",
+                     session.speech_starts, session.wake_count[0], session.wake_count[1]);
         }
         xEventGroupSetBits(state, FETCH_IDLE);
     }
