@@ -8,7 +8,8 @@ Owner-reported bench results and inspection of [primary firmware](../src/esp32/c
 | Environment        | Periodic readings alongside lighting.                                                                                              | Owner-reported operation; conditional acquisition and current integration not tested. |
 | WS2812E / lighting | RMT LED output, colors, brightness and acknowledgement; ms-to-tick issue corrected.                                                | Owner-reported success; final electrical load/timing and timer behavior untested.     |
 | Manager startup    | Stage 1 trace shows audio initialization, speech startup and the manual serial test.                                                | Speech test configuration only.                                                       |
-| ESP-SR Stage 1     | [Boot, model initialization, sustained processing and restart passed](#esp-sr-stage-1).                                              | Recognition behavior and long-term stability untested.                                  |
+| ESP-SR Stage 1     | [Boot, model initialization, sustained processing and restart passed](#esp-sr-stage-1).                                              | Long-term stability untested.                                                         |
+| ESP-SR Stage 2     | [VAD transitions and both WakeNet models passed the guided bench test](#esp-sr-stage-2).                                             | One session at about 2 ft. Accuracy and false-wake rates unmeasured.                  |
 | INMP441 audio      | Owner observed changing signed PCM levels and enable/mute messages.                                                                | n/a                                                                                   |
 | Full baseline      | Partial implementation.                                                                                                            | No integrated memory, timing, stability or hardware acceptance result.                |
 
@@ -40,6 +41,15 @@ The owner supplied a separate serial excerpt and bench readings. Test date and f
 - **Memory recovery.** Both mutes returned identical free/largest byte counts of 239,907/114,688 internal and 5,322,196/5,111,808 PSRAM. No progressive loss was visible across those two snapshots.
 - **Bench power.** The owner observed approximately 5.05 V in both states, about 70 mA muted and 100 mA enabled, with negligible observed ripple. Estimated input power was about 0.35 W muted and 0.51 W enabled. These readings cover the tested setup. Individual microphone consumption and peak supply requirements were not measured.
 - **Limits.** Physical I²S clock shutdown, long-term memory stability, stack margins and combined workloads remain unverified. The latest-block queue can overwrite unread PCM before feed. Matching counters cannot prove lossless capture, suppression quality, wake-word accuracy or VAD behavior.
+
+## ESP-SR Stage 2
+
+**Guided detection passed.** The owner spoke toward the microphone at conversational volume from about 2 ft (0.6 m), approximately following the [manager cues](../src/esp32/components/system_manager/system_manager.c). The serial trace reports ESP-IDF 5.5.1, a 2026-12-30 application build, `7b1f2d7-dirty` and ELF prefix `adb774cd8`, matching the local ELF. Source reviewed at `c8b1b44`.
+
+- Quiet produced silence. Ordinary speech produced speech then silence without a wake. “Hey Nova” triggered model 1 and “Hey Muse” triggered model 2 once each. The [speech service](../src/esp32/components/speech_service/speech_service.c) counted no extra wake for channel verification.
+- The owner also tried “Hi Muse” after the guided sequence. The second Muse hit is consistent with that attempt. The model reports the same identifier for both greetings. The final two speech intervals had no wake, consistent with the owner's bare-name tests. Session totals were six speech starts, one Nova wake and two Muse wakes.
+- Fed and fetched counts matched in all 32 windows. Excluding startup, 504,320 samples in 31.52 s averaged 16,000/s. No overflow, watchdog or fault mute appeared. The empty-ring warning coincided with shutdown. Mute was acknowledged at 37,632 ms.
+- This session did not measure accuracy across speakers, distance or noise, long-run stability, or Stage 2 counter reset after re-enable. MultiNet remained idle. Command recognition and routing were outside the test.
 
 ## Recording checks
 
